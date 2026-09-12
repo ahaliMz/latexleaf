@@ -44,10 +44,10 @@
   --tab-active-fg: #0f172a;
   --tab-border: #e2e8f0;
 
-  --bg-pdf: #475569;
+  --bg-pdf: #525659;
   --pdf-page-bg: #ffffff;
-  --pdf-toolbar-bg: rgba(15, 23, 42, 0.85);
-  --pdf-toolbar-fg: #f8fafc;
+  --pdf-toolbar-bg: #f8f9fa;
+  --pdf-toolbar-fg: #24292f;
 
   --bg-drawer: #ffffff;
   --drawer-border: #e2e8f0;
@@ -1137,67 +1137,165 @@ button, input, select, textarea {
 }
 
 .pdf-toolbar {
-  height: 40px;
+  height: 36px;
   background: var(--pdf-toolbar-bg);
   color: var(--pdf-toolbar-fg);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid #e1e4e8;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 0 10px;
   user-select: none;
   z-index: 10;
-  backdrop-filter: blur(10px);
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .pdf-toolbar {
+  border-bottom: 1px solid #1e293b;
 }
 
 .pdf-toolbar-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .pdf-tool-btn {
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 5px 9px;
-  border-radius: 5px;
+  background: #ffffff;
+  color: #24292f;
+  border: 1px solid #d0d7de;
+  padding: 0 8px;
+  min-width: 26px;
+  height: 25px;
+  border-radius: 4px;
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 4px;
   transition: all 0.15s ease;
+  line-height: 1;
+}
+
+.pdf-tool-btn svg {
+  stroke: #24292f;
+  fill: none;
 }
 
 .pdf-tool-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.25);
+  background: #f1f3f5;
+  color: #0969da;
+  border-color: #0969da;
+}
+
+.pdf-tool-btn:hover svg {
+  stroke: #0969da;
+}
+
+.pdf-tool-btn.active {
+  background: #ddf4ff;
+  color: #0969da;
+  border-color: #54aeff;
+  font-weight: 600;
+}
+
+.pdf-tool-btn.active svg {
+  stroke: #0969da;
+}
+
+.pdf-tool-btn.direct-sync-btn {
+  background: #e8f7ee;
+  border-color: #b7e4c7;
+  color: #138a36;
+  font-weight: 600;
+}
+
+.pdf-tool-btn.direct-sync-btn svg {
+  stroke: #138a36;
+}
+
+.pdf-tool-btn.direct-sync-btn:hover {
+  background: #d1f2db;
+  border-color: #0f7a2e;
+}
+
+[data-theme="dark"] .pdf-tool-btn {
+  background: #172033;
+  color: #cbd5e1;
+  border: 1px solid #334155;
+}
+
+[data-theme="dark"] .pdf-tool-btn svg {
+  stroke: #cbd5e1;
+}
+
+[data-theme="dark"] .pdf-tool-btn:hover {
+  background: #1e293b;
+  color: #38bdf8;
+  border-color: #38bdf8;
+}
+
+[data-theme="dark"] .pdf-tool-btn:hover svg {
+  stroke: #38bdf8;
+}
+
+[data-theme="dark"] .pdf-tool-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border-color: #38bdf8;
+}
+
+[data-theme="dark"] .pdf-tool-btn.active svg {
+  stroke: #38bdf8;
+}
+
+[data-theme="dark"] .pdf-tool-btn.direct-sync-btn {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #10b981;
+}
+
+[data-theme="dark"] .pdf-tool-btn.direct-sync-btn svg {
+  stroke: #10b981;
 }
 
 .pdf-page-indicator {
   font-size: 12px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(0, 0, 0, 0.25);
-  padding: 3px 8px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 4px;
+  background: #ffffff;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #d0d7de;
+  color: #57606a;
 }
 
 .pdf-page-input {
-  width: 38px;
+  width: 30px;
+  height: 21px;
   background: transparent;
   border: none;
-  color: #fff;
+  color: #24292f;
   font-weight: 600;
   text-align: center;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .pdf-page-input:focus {
   outline: none;
+}
+
+[data-theme="dark"] .pdf-page-indicator {
+  background: #172033;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .pdf-page-input {
+  color: #f8fafc;
 }
 
 .pdf-viewport {
@@ -2343,27 +2441,71 @@ button, input, select, textarea {
 }
 
 .layout-icon-btn {
-  background: none;
-  border: 1px solid transparent;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
   color: #57606a;
   width: 24px;
   height: 24px;
-  border-radius: 3px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.layout-icon-btn svg {
+  stroke: #57606a;
 }
 
 .layout-icon-btn:hover {
   background: #f1f3f5;
-  color: #24292f;
+  color: #0969da;
+  border-color: #0969da;
+}
+
+.layout-icon-btn:hover svg {
+  stroke: #0969da;
 }
 
 .layout-icon-btn.active {
-  background: #eaeef2;
-  color: #24292f;
-  border-color: #d0d7de;
+  background: #ddf4ff;
+  color: #0969da;
+  border-color: #54aeff;
+}
+
+.layout-icon-btn.active svg {
+  stroke: #0969da;
+}
+
+[data-theme="dark"] .layout-icon-btn {
+  background: #172033;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .layout-icon-btn svg {
+  stroke: #94a3b8;
+}
+
+[data-theme="dark"] .layout-icon-btn:hover {
+  background: #1e293b;
+  color: #38bdf8;
+  border-color: #38bdf8;
+}
+
+[data-theme="dark"] .layout-icon-btn:hover svg {
+  stroke: #38bdf8;
+}
+
+[data-theme="dark"] .layout-icon-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border-color: #38bdf8;
+}
+
+[data-theme="dark"] .layout-icon-btn.active svg {
+  stroke: #38bdf8;
 }
 
 /* 3. Left Panel - Project Tree & Stats */
@@ -2421,8 +2563,8 @@ button, input, select, textarea {
 }
 
 .tree-action-btn {
-  background: transparent;
-  border: 1px solid transparent;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
   color: #57606a;
   width: 24px;
   height: 24px;
@@ -2434,10 +2576,38 @@ button, input, select, textarea {
   transition: all 0.12s ease;
 }
 
+.tree-action-btn svg {
+  stroke: #57606a;
+}
+
 .tree-action-btn:hover {
-  background: #eaeef2;
-  color: #24292f;
-  border-color: #d0d7de;
+  background: #f1f3f5;
+  color: #0969da;
+  border-color: #0969da;
+}
+
+.tree-action-btn:hover svg {
+  stroke: #0969da;
+}
+
+[data-theme="dark"] .tree-action-btn {
+  background: #172033;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .tree-action-btn svg {
+  stroke: #94a3b8;
+}
+
+[data-theme="dark"] .tree-action-btn:hover {
+  background: #1e293b;
+  color: #38bdf8;
+  border-color: #38bdf8;
+}
+
+[data-theme="dark"] .tree-action-btn:hover svg {
+  stroke: #38bdf8;
 }
 
 .tree-search-bar {
@@ -2665,14 +2835,45 @@ button, input, select, textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #ffffff;
-  border: 1px solid #e1e4e8;
+  background: #f1f5f9;
+  border: 1px solid #d0d7de;
   border-bottom: none;
-  padding: 4px 10px;
+  padding: 3px 10px;
   border-radius: 4px 4px 0 0;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
+  color: #57606a;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  user-select: none;
+  height: 27px;
+}
+
+.editor-tab-item:hover {
+  background: #ffffff;
   color: #24292f;
+}
+
+.editor-tab-item.active {
+  background: #ffffff;
+  color: #0969da;
+  font-weight: 600;
+  border-top: 2px solid #0969da;
+  border-bottom: 1px solid #ffffff;
+  margin-bottom: -1px;
+}
+
+[data-theme="dark"] .editor-tab-item {
+  background: #0f1420;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .editor-tab-item.active {
+  background: #131926;
+  color: #38bdf8;
+  border-top: 2px solid #38bdf8;
+  border-bottom: 1px solid #131926;
 }
 
 .editor-view-modes {
@@ -2706,30 +2907,51 @@ button, input, select, textarea {
 .overleaf-toolbar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   background: #ffffff;
   border-bottom: 1px solid #e1e4e8;
   padding: 3px 8px;
   font-size: 12px;
+  min-height: 32px;
+}
+
+[data-theme="dark"] .overleaf-toolbar {
+  background: #131926;
+  border-bottom-color: #1e293b;
 }
 
 .ol-tb-btn {
-  background: transparent;
-  border: 1px solid transparent;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
   color: #24292f;
   height: 24px;
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: 3px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 12px;
+  font-weight: 500;
+  transition: all 0.12s ease;
 }
 
 .ol-tb-btn:hover {
   background: #f1f3f5;
-  border-color: #d0d7de;
+  color: #0969da;
+  border-color: #0969da;
+}
+
+[data-theme="dark"] .ol-tb-btn {
+  background: #172033;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .ol-tb-btn:hover {
+  background: #1e293b;
+  color: #38bdf8;
+  border-color: #38bdf8;
 }
 
 .ol-tb-dropdown {
@@ -2742,6 +2964,12 @@ button, input, select, textarea {
   color: #24292f;
   outline: none;
   cursor: pointer;
+}
+
+[data-theme="dark"] .ol-tb-dropdown {
+  background: #0f1420;
+  border-color: #334155;
+  color: #cbd5e1;
 }
 
 /* Snippets Quickbar */

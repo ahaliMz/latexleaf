@@ -2088,6 +2088,13 @@ SyncTeX written on main.synctex.gz.)`;
     if (!tabsBar) return;
     tabsBar.innerHTML = '';
 
+    if (!this.fileManager.openTabs || !Array.isArray(this.fileManager.openTabs) || this.fileManager.openTabs.length === 0) {
+      this.fileManager.openTabs = [this.fileManager.activeFile || 'sections/thresholds.tex'];
+    }
+    if (this.fileManager.activeFile && !this.fileManager.openTabs.includes(this.fileManager.activeFile)) {
+      this.fileManager.openTabs.push(this.fileManager.activeFile);
+    }
+
     for (const tabPath of this.fileManager.openTabs) {
       const tabEl = document.createElement('div');
       const isActive = tabPath === this.fileManager.activeFile;

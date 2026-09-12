@@ -33,8 +33,10 @@ export class FileManager {
           const parsed = JSON.parse(saved);
           if (parsed && parsed.files && Object.keys(parsed.files).length > 0) {
             this.project = parsed;
-            this.activeFile = parsed.activeFile || 'sections/thresholds.tex';
-            this.openTabs = parsed.openTabs || [this.activeFile];
+            this.openTabs = (parsed.openTabs && Array.isArray(parsed.openTabs) && parsed.openTabs.length > 0) ? parsed.openTabs : [this.activeFile];
+            if (!this.openTabs.includes(this.activeFile)) {
+              this.openTabs.unshift(this.activeFile);
+            }
             return;
           }
         }
