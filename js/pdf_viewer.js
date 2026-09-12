@@ -13,6 +13,7 @@ export class PDFViewer {
 
     this.onReverseJump = options.onReverseJump || (() => {});
     this.onPageChange = options.onPageChange || (() => {});
+    this.onScaleChange = options.onScaleChange || (() => {});
 
     this.initPdfJs();
   }
@@ -148,7 +149,21 @@ export class PDFViewer {
   // Forward SyncTeX: Highlight target box and scroll into view with spotlight pulse
   scrollToPageAndHighlight(pageNum, targetRect = null) {
     const pageData = this.pagesRendered.get(pageNum);
-    if (!pageData) return;
+    if (!pageData) {
+      this.currentPage = pageNum;
+      this.onPageChange(this.currentPage, this.totalPages || 18);
+      const sheet = document.getElementById('prlPaperSheet');
+      if (sheet && this.viewport) {
+        const total = this.totalPages || 18;
+        const scrollFraction = Math.max(0, (pageNum - 1) / Math.max(1, total - 1));
+        const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
+        this.viewport.scrollTo({
+          top: scrollFraction * maxScroll,
+          behavior: 'smooth'
+        });
+      }
+      return;
+    }
 
     const { container } = pageData;
 
@@ -250,22 +265,37 @@ export class PDFViewer {
   }
 
   fitWidth() {
-    if (!this.pdfDoc || this.pagesRendered.size === 0) return;
-    const firstPage = this.pagesRendered.get(1);
-    if (!firstPage) return;
-
-    const containerWidth = this.viewport.clientWidth - 48;
-    const baseWidth = firstPage.viewport.width / this.scale;
-    this.setScale(containerWidth / baseWidth);
+    if (this.pdfDoc && this.pagesRendered.size > 0) {
+      const firstPage = this.pagesRendered.get(1);
+      if (firstPage) {
+        const containerWidth = this.viewport.clientWidth - 48;
+        const baseWidth = firstPage.viewport.width / this.scale;
+        this.setScale(containerWidth / baseWidth);
+        return;
+      }
+    }
+    const sheet = document.getElementById('prlPaperSheet');
+    if (sheet && this.viewport) {
+      const containerWidth = this.viewport.clientWidth - 32;
+      const baseWidth = 650;
+      this.setScale(Math.min(1.5, Math.max(0.6, containerWidth / baseWidth)));
+    }
   }
 
   async setScale(newScale) {
-    this.scale = newScale;
+    this.scale = Math.round(newScale * 10) / 10;
     if (this.pdfDoc) {
       for (let pageNum = 1; pageNum <= this.totalPages; pageNum++) {
         await this.renderPage(pageNum);
       }
+    } else {
+      const sheet = document.getElementById('prlPaperSheet');
+      if (sheet) {
+        sheet.style.transform = `scale(${this.scale})`;
+        sheet.style.transformOrigin = 'top center';
+      }
     }
+    this.onScaleChange(this.scale);
   }
 
   download(filename = 'latexleaf_document.pdf') {

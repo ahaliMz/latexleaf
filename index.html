@@ -547,6 +547,8 @@
       <span id="statusLine">Ln 44, Col 1</span>
       <span style="color:#d0d7de;">|</span>
       <span id="wordCount">1,428 words</span>
+      <span style="color:#d0d7de;">|</span>
+      <span id="statusMessage" style="color:#57606a;">Ready</span>
     </div>
     <div style="display:flex; align-items:center; gap:8px;">
       <div style="color:#57606a; font-weight:500;" id="statusLiveEngine">TeX Live 2024</div>
@@ -1289,21 +1291,21 @@
     <span style="color:#0969da; cursor:pointer;" id="clearNotificationsBtn">Mark all read</span>
   </div>
   <div style="padding:8px 12px; display:flex; flex-direction:column; gap:8px; max-height:220px; overflow-y:auto;" id="notificationsList">
-    <div style="display:flex; gap:8px; align-items:flex-start;">
+    <div style="display:flex; gap:8px; align-items:flex-start; cursor:pointer; padding:4px; border-radius:4px;" data-notify-action="log" title="Click to view compilation log">
       <span style="color:#1a7f37; font-size:13px;">✓</span>
       <div>
         <div style="font-weight:600; color:#24292f;">Compile Successful</div>
         <div style="font-size:11px; color:#57606a;">pdfLaTeX finished in 0.42s</div>
       </div>
     </div>
-    <div style="display:flex; gap:8px; align-items:flex-start;">
+    <div style="display:flex; gap:8px; align-items:flex-start; cursor:pointer; padding:4px; border-radius:4px;" data-notify-action="synctex" title="Click to synchronize cursor">
       <span style="color:#0969da; font-size:13px;">⇄</span>
       <div>
         <div style="font-weight:600; color:#24292f;">SyncTeX Synchronized</div>
         <div style="font-size:11px; color:#57606a;">Line coordinates mapped to PDF</div>
       </div>
     </div>
-    <div style="display:flex; gap:8px; align-items:flex-start;">
+    <div style="display:flex; gap:8px; align-items:flex-start; cursor:pointer; padding:4px; border-radius:4px;" data-notify-action="collab" title="Click to jump to collaborator position">
       <span style="color:#6366f1; font-size:13px;">👥</span>
       <div>
         <div style="font-weight:600; color:#24292f;">Collaborator Active</div>
@@ -1329,14 +1331,14 @@
 <div class="ol-floating-menu" id="collabPopover" style="display:none; position:fixed; top:36px; right:200px; background:#ffffff; border:1px solid #d0d7de; border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,0.15); width:220px; z-index:1100; overflow:hidden; font-size:12px;">
   <div style="padding:8px 12px; font-weight:600; font-size:11px; color:#57606a; background:#f6f8fa; border-bottom:1px solid #d0d7de;">ONLINE NOW (2)</div>
   <div style="padding:8px 12px; display:flex; flex-direction:column; gap:8px;">
-    <div style="display:flex; align-items:center; gap:8px;">
+    <div style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:4px; border-radius:4px;" data-collab="thorne" title="Click to jump to E. R. Thorne cursor">
       <span class="green-status-dot"></span>
       <div>
         <div style="font-weight:600; color:#24292f;">E. R. Thorne (AV)</div>
         <div style="font-size:11px; color:#57606a;">sections/thresholds.tex:44</div>
       </div>
     </div>
-    <div style="display:flex; align-items:center; gap:8px;">
+    <div style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:4px; border-radius:4px;" data-collab="chen" title="Click to align viewport with S. V. Chen">
       <span class="green-status-dot"></span>
       <div>
         <div style="font-weight:600; color:#24292f;">S. V. Chen (ER)</div>

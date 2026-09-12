@@ -47,7 +47,11 @@ class LatexleafApp {
     // 2. Initialize PDF.js Viewer
     this.pdfViewer = new PDFViewer(this.dom.pdfViewport, {
       onReverseJump: (page, x, y) => this.triggerReverseSync(page, x, y),
-      onPageChange: (cur, total) => this.updatePageDisplay(cur, total)
+      onPageChange: (cur, total) => this.updatePageDisplay(cur, total),
+      onScaleChange: (scale) => {
+        const display = document.getElementById('zoomLevelDisplay');
+        if (display) display.textContent = `${Math.round(scale * 100)}%`;
+      }
     });
 
     // 3. Render initial workspace state
@@ -300,22 +304,42 @@ class LatexleafApp {
     });
 
     // PDF Zoom & Nav Controls
+    document.getElementById('prevPageBtn')?.addEventListener('click', () => {
+      const cur = parseInt(this.dom.pdfPageInput.value || '1', 10);
+      const prev = Math.max(1, cur - 1);
+      this.dom.pdfPageInput.value = prev;
+      this.pdfViewer.scrollToPageAndHighlight(prev);
+      this.showToast(`Page ${prev} of ${this.pdfViewer.totalPages || 18}`);
+    });
+
+    document.getElementById('nextPageBtn')?.addEventListener('click', () => {
+      const cur = parseInt(this.dom.pdfPageInput.value || '1', 10);
+      const total = this.pdfViewer.totalPages || 18;
+      const next = Math.min(total, cur + 1);
+      this.dom.pdfPageInput.value = next;
+      this.pdfViewer.scrollToPageAndHighlight(next);
+      this.showToast(`Page ${next} of ${total}`);
+    });
+
     this.dom.zoomInBtn.addEventListener('click', () => {
       this.pdfViewer.zoomIn();
-      this.showToast(`Zoom: ${Math.round(this.pdfViewer.scale * 100)}%`);
     });
     this.dom.zoomOutBtn.addEventListener('click', () => {
       this.pdfViewer.zoomOut();
-      this.showToast(`Zoom: ${Math.round(this.pdfViewer.scale * 100)}%`);
     });
     this.dom.fitWidthBtn.addEventListener('click', () => {
       this.pdfViewer.fitWidth();
       this.showToast('Fit to width');
     });
 
+    document.getElementById('zoomLevelDisplay')?.addEventListener('click', () => {
+      this.pdfViewer.setScale(1.0);
+      this.showToast('Zoom reset to 100%');
+    });
+
     this.dom.pdfPageInput.addEventListener('change', () => {
       const pageNum = parseInt(this.dom.pdfPageInput.value, 10);
-      if (pageNum >= 1 && pageNum <= this.pdfViewer.totalPages) {
+      if (pageNum >= 1 && pageNum <= (this.pdfViewer.totalPages || 18)) {
         this.pdfViewer.scrollToPageAndHighlight(pageNum);
       }
     });
@@ -779,6 +803,24 @@ class LatexleafApp {
         this.closeAllPopovers();
         notificationsPopover.style.display = isOpen ? 'none' : 'block';
       });
+      notificationsPopover.querySelectorAll('[data-notify-action]').forEach(item => {
+        item.addEventListener('click', () => {
+          this.closeAllPopovers();
+          const act = item.dataset.notifyAction;
+          if (act === 'log') {
+            this.dom.logDrawer.classList.remove('collapsed');
+            this.renderDrawerTab('raw');
+          } else if (act === 'synctex') {
+            this.dom.jumpToPdfBtn.click();
+          } else if (act === 'collab') {
+            this.fileManager.setActiveFile('sections/thresholds.tex');
+            setTimeout(() => {
+              this.editor.jumpToLine(44);
+              this.showToast('Jumped to collaborator edit position');
+            }, 80);
+          }
+        });
+      });
       document.getElementById('clearNotificationsBtn')?.addEventListener('click', () => {
         const list = document.getElementById('notificationsList');
         if (list) list.innerHTML = '<div style="color:#57606a; font-size:11.5px; padding:8px 0;">No unread notifications.</div>';
@@ -823,7 +865,33 @@ class LatexleafApp {
         this.closeAllPopovers();
         collabPopover.style.display = isOpen ? 'none' : 'block';
       });
+
+      // Jump to collaborator cursor or scroll PDF to their view
+      collabPopover.querySelectorAll('[data-collab]').forEach(card => {
+        card.addEventListener('click', () => {
+          this.closeAllPopovers();
+          const role = card.dataset.collab;
+          if (role === 'thorne') {
+            this.fileManager.setActiveFile('sections/thresholds.tex');
+            setTimeout(() => {
+              this.editor.jumpToLine(44);
+              this.showToast('Aligned with E. R. Thorne at thresholds.tex:44');
+            }, 80);
+          } else if (role === 'chen') {
+            this.pdfViewer.scrollToPageAndHighlight(4);
+            this.showToast('Aligned viewport with S. V. Chen on PDF Page 4');
+          }
+        });
+      });
     }
+
+    // Breadcrumb Active File Jump
+    document.getElementById('activeBreadcrumbFile')?.addEventListener('click', () => {
+      if (this.editor) {
+        this.editor.jumpToLine(1);
+        this.showToast(`Jumped to top of ${this.fileManager.activeFile}`);
+      }
+    });
 
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.ol-floating-menu') &&
@@ -908,14 +976,24 @@ class LatexleafApp {
 
     // Overleaf-Style Slide-Out Project Menu Drawer
     const projectMenuBtn = document.getElementById('projectMenuBtn');
+    const logoBtn = document.getElementById('logoBtn');
     const projectMenuDrawer = document.getElementById('projectMenuDrawer');
     const menuDrawerBackdrop = document.getElementById('menuDrawerBackdrop');
     const closeMenuDrawerBtn = document.getElementById('closeMenuDrawerBtn');
+
+    const updateMainDocSelect = () => {
+      const sel = document.getElementById('drawerMainDocSelect');
+      if (!sel) return;
+      const files = Object.keys(this.fileManager.getFiles()).filter(f => f.endsWith('.tex'));
+      const curMain = this.fileManager.project.mainFile || 'main.tex';
+      sel.innerHTML = files.map(f => `<option value="${f}" ${f === curMain ? 'selected' : ''}>${f}</option>`).join('');
+    };
 
     const openProjectMenu = () => {
       if (projectMenuDrawer) projectMenuDrawer.classList.add('open');
       if (menuDrawerBackdrop) menuDrawerBackdrop.style.display = 'block';
       this.updateProjectMenuMetrics();
+      updateMainDocSelect();
     };
 
     const closeProjectMenu = () => {
@@ -924,6 +1002,7 @@ class LatexleafApp {
     };
 
     projectMenuBtn?.addEventListener('click', openProjectMenu);
+    logoBtn?.addEventListener('click', openProjectMenu);
     closeMenuDrawerBtn?.addEventListener('click', closeProjectMenu);
     menuDrawerBackdrop?.addEventListener('click', closeProjectMenu);
 
@@ -938,16 +1017,51 @@ class LatexleafApp {
     document.getElementById('drawerCompilerSelect')?.addEventListener('change', (e) => {
       const engine = e.target.value;
       this.compiler.engine = engine;
+      this.fileManager.project.engine = engine;
+      this.fileManager.save();
       const statusEl = document.getElementById('statusEngineMode');
       if (statusEl) statusEl.textContent = engine === 'xelatex' ? 'XeLaTeX' : engine === 'lualatex' ? 'LuaLaTeX' : 'pdfLaTeX';
       this.showToast(`Active Compiler set to ${e.target.options[e.target.selectedIndex].text}`);
+      this.recompile();
+    });
+    document.getElementById('drawerTexLiveSelect')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (this.fileManager.project) {
+        this.fileManager.project.texLive = val;
+        this.fileManager.save();
+      }
+      const liveBadge = document.getElementById('statusLiveEngine');
+      if (liveBadge) liveBadge.textContent = `TeX Live ${val}`;
+      this.showToast(`TeX Live version set to: ${e.target.options[e.target.selectedIndex].text}`);
+    });
+    document.getElementById('drawerMainDocSelect')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (this.fileManager.project) {
+        this.fileManager.project.mainFile = val;
+        this.fileManager.save();
+      }
+      this.showToast(`Main entry document set to: ${val}`);
+      this.recompile();
+    });
+    document.getElementById('drawerSpellSelect')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (this.fileManager.project) {
+        this.fileManager.project.spellLang = val;
+        this.fileManager.save();
+      }
+      this.showToast(`Spell check language set to ${e.target.options[e.target.selectedIndex].text}`);
     });
     document.getElementById('drawerThemeSelect')?.addEventListener('change', (e) => {
       this.applyTheme(e.target.value === 'dark');
       this.showToast(`Theme updated: ${e.target.value}`);
     });
     document.getElementById('drawerKeybindingsSelect')?.addEventListener('change', (e) => {
-      this.showToast(`Keybindings set to: ${e.target.value}`);
+      const val = e.target.value;
+      if (this.fileManager.project) {
+        this.fileManager.project.keybindings = val;
+        this.fileManager.save();
+      }
+      this.showToast(`Keybindings set to: ${e.target.options[e.target.selectedIndex].text}`);
     });
 
     // Sidebar View Switcher: Files vs Outline
@@ -1236,6 +1350,10 @@ SyncTeX written on main.synctex.gz.)`;
     if (crumb && file) {
       crumb.textContent = file.split('/').pop();
     }
+    const statusLine = document.getElementById('statusLine');
+    if (statusLine) {
+      statusLine.textContent = `Ln ${line}, Col ${col}`;
+    }
     const revFile = document.getElementById('reviewFileInput');
     if (revFile) revFile.value = file;
     const revLine = document.getElementById('reviewLineInput');
@@ -1247,6 +1365,10 @@ SyncTeX written on main.synctex.gz.)`;
     const stats = this.fileManager.getWordCount();
     const wordEls = document.querySelectorAll('#statWords');
     wordEls.forEach(el => el.textContent = stats.words.toLocaleString());
+    const wordCountBottom = document.getElementById('wordCount');
+    if (wordCountBottom) {
+      wordCountBottom.textContent = `${stats.words.toLocaleString()} words`;
+    }
     const pageEl = document.getElementById('statPages');
     if (pageEl) pageEl.innerHTML = `${stats.pages} <span style="font-size:9.5px; font-weight:normal; color:#57606a;">(Phys. Rev.)</span>`;
     const charEl = document.getElementById('statChars');
@@ -1470,6 +1592,19 @@ SyncTeX written on main.synctex.gz.)`;
         this.dom.compileTimeBadge.textContent = `${(duration / 1000).toFixed(2)}s`;
       }
 
+      // Update Sub-Header Compile Status Label
+      const engineName = (this.fileManager.project.engine || 'pdflatex') === 'pdflatex' ? 'pdfLaTeX' : (this.fileManager.project.engine === 'xelatex' ? 'XeLaTeX' : 'LuaLaTeX');
+      const compileStatusLabel = document.getElementById('compileStatusLabel');
+      if (compileStatusLabel) {
+        if (parsed.errorCount > 0) {
+          compileStatusLabel.textContent = `${engineName}: ${parsed.errorCount} Errors`;
+          compileStatusLabel.style.color = '#cf222e';
+        } else {
+          compileStatusLabel.textContent = `${engineName}: OK (${(duration / 1000).toFixed(2)}s)`;
+          compileStatusLabel.style.color = '#1a7f37';
+        }
+      }
+
       if (parsed.errorCount > 0) {
         this.dom.logDrawer.classList.remove('collapsed');
         this.renderDrawerTab('errors');
@@ -1478,7 +1613,7 @@ SyncTeX written on main.synctex.gz.)`;
       } else {
         this.dom.logDrawer.classList.add('collapsed');
         this.setStatus('Compilation successful. PDF up to date.', false);
-        if (!silent) this.showToast(`Compiled in ${duration}ms (${this.pdfViewer.totalPages} pages)`, 'success');
+        if (!silent) this.showToast(`Compiled in ${duration}ms (${this.pdfViewer.totalPages || 18} pages)`, 'success');
       }
     } catch (err) {
       console.error('Compilation error:', err);
@@ -2438,7 +2573,11 @@ SyncTeX written on main.synctex.gz.)`;
   }
 
   setStatus(msg, isBusy = false, isError = false) {
-    this.dom.statusLine.textContent = msg;
+    const msgEl = document.getElementById('statusMessage');
+    if (msgEl) {
+      msgEl.textContent = msg;
+      msgEl.style.color = isError ? '#cf222e' : isBusy ? '#0969da' : '#57606a';
+    }
     const indicator = document.querySelector('.status-indicator');
     if (indicator) {
       indicator.className = 'status-indicator' + (isBusy ? ' busy' : isError ? ' error' : '');
