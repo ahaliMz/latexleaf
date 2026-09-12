@@ -72,18 +72,16 @@ class LatexleafApp {
       recompileBtn: document.getElementById('recompileBtn'),
       recompileLabel: document.getElementById('recompileLabel'),
       compileTimeBadge: document.getElementById('compileTimeBadge'),
-      autoCompileToggle: document.getElementById('autoCompileToggle'),
+      autoCompileToggle: document.getElementById('menuAutoCompileCheck'),
       downloadPdfBtn: document.getElementById('downloadPdfBtn'),
-      downloadSourceBtn: document.getElementById('downloadSourceBtn'),
-      themeBtn: document.getElementById('themeBtn'),
-      themeLabel: document.getElementById('themeLabel'),
-      themeIcon: document.getElementById('themeIcon'),
-      jumpToPdfBtn: document.getElementById('jumpToPdfBtn'),
-      logDrawer: document.getElementById('logDrawer'),
-      drawerToggle: document.getElementById('drawerToggle'),
-      errorBadge: document.getElementById('errorBadge'),
-      warningBadge: document.getElementById('warningBadge'),
-      drawerContent: document.getElementById('drawerContent'),
+      downloadSourceBtn: document.getElementById('menuDownloadZipBtn'),
+      themeBtn: document.getElementById('popoverThemeToggle'),
+      jumpToPdfBtn: document.getElementById('directSyncBtn'),
+      logDrawer: document.getElementById('olLogsDrawer'),
+      drawerToggle: document.getElementById('toggleLogsDrawerExpand'),
+      errorBadge: document.getElementById('errorCountBadge'),
+      warningBadge: null,
+      drawerContent: document.getElementById('olLogItemsContainer'),
       gutter1: document.getElementById('gutter1'),
       gutter2: document.getElementById('gutter2'),
       statusLine: document.getElementById('statusLine'),
@@ -94,21 +92,26 @@ class LatexleafApp {
       zoomInBtn: document.getElementById('zoomInBtn'),
       zoomOutBtn: document.getElementById('zoomOutBtn'),
       fitWidthBtn: document.getElementById('fitWidthBtn'),
-      aiToggleBtn: document.getElementById('aiToggleBtn'),
+      pdfSelectToolBtn: document.getElementById('pdfSelectToolBtn'),
+      pdfHandToolBtn: document.getElementById('pdfHandToolBtn'),
+      pdfFullscreenBtn: document.getElementById('pdfFullscreenBtn'),
+      copyLogBtn: document.getElementById('copyLogBtn'),
+      clearLogBtn: document.getElementById('clearLogBtn'),
+      aiToggleBtn: document.getElementById('visibleAiBtn'),
       aiDrawer: document.getElementById('aiDrawer'),
       aiCloseBtn: document.getElementById('aiCloseBtn'),
       diffModal: document.getElementById('diffModal'),
       diffContainer: document.getElementById('diffContainer'),
       diffAcceptBtn: document.getElementById('diffAcceptBtn'),
       diffRejectBtn: document.getElementById('diffRejectBtn'),
-      templatesBtn: document.getElementById('templatesBtn'),
+      templatesBtn: document.getElementById('popoverTemplatesBtn'),
       templatesModal: document.getElementById('templatesModal'),
       closeTemplatesBtn: document.getElementById('closeTemplatesBtn'),
       newFileBtn: document.getElementById('newFileBtn'),
       newFolderBtn: document.getElementById('newFolderBtn'),
       uploadBtn: document.getElementById('uploadBtn'),
       fileUploadInput: document.getElementById('fileUploadInput'),
-      settingsBtn: document.getElementById('settingsBtn'),
+      settingsBtn: document.getElementById('popoverSettingsBtn'),
       settingsModal: document.getElementById('settingsModal'),
       closeSettingsBtn: document.getElementById('closeSettingsBtn'),
       saveSettingsBtn: document.getElementById('saveSettingsBtn'),
@@ -116,17 +119,18 @@ class LatexleafApp {
       fontSizeSelect: document.getElementById('fontSizeSelect'),
       wordWrapSelect: document.getElementById('wordWrapSelect'),
       lineNumbersSelect: document.getElementById('lineNumbersSelect'),
-      autoCompileCheck: document.getElementById('autoCompileCheck'),
+      autoCompileCheck: document.getElementById('menuAutoCompileCheck'),
       statsBtn: document.getElementById('statsBtn'),
       statsModal: document.getElementById('statsModal'),
       closeStatsBtn: document.getElementById('closeStatsBtn'),
       statWords: document.getElementById('statWords'),
+      modalStatWords: document.getElementById('modalStatWords'),
       statChars: document.getElementById('statChars'),
       statFiles: document.getElementById('statFiles'),
       statBib: document.getElementById('statBib'),
       statsBreakdownContainer: document.getElementById('statsBreakdownContainer'),
       readingTimeBanner: document.getElementById('readingTimeBanner'),
-      shortcutsBtn: document.getElementById('shortcutsBtn'),
+      shortcutsBtn: document.getElementById('popoverShortcutsBtn'),
       shortcutsModal: document.getElementById('shortcutsModal'),
       closeShortcutsBtn: document.getElementById('closeShortcutsBtn'),
       toastContainer: document.getElementById('toastContainer'),
@@ -983,12 +987,6 @@ class LatexleafApp {
           setTimeout(() => this.editor.editor.layout(), 150);
         }
       }
-    });
-    document.getElementById('quickNewFileBtn')?.addEventListener('click', () => {
-      this.dom.newFileBtn.click();
-    });
-    document.getElementById('quickNewFolderBtn')?.addEventListener('click', () => {
-      this.dom.newFolderBtn.click();
     });
 
     // Filter Files Input with Enter to open
@@ -2291,8 +2289,8 @@ SyncTeX written on main.synctex.gz.)`;
   }
 
   openStatsModal() {
-    const stats = this.fileManager.getProjectStats();
-    this.dom.statWords.textContent = stats.totalWords.toLocaleString();
+    if (this.dom.statWords) this.dom.statWords.textContent = stats.totalWords.toLocaleString();
+    if (this.dom.modalStatWords) this.dom.modalStatWords.textContent = stats.totalWords.toLocaleString();
     this.dom.statChars.textContent = stats.totalChars.toLocaleString();
     this.dom.statFiles.textContent = stats.totalFiles;
     this.dom.statBib.textContent = stats.bibEntries;
