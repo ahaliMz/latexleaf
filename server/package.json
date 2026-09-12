@@ -1,0 +1,13 @@
+{
+  "name": "latexleaf-compiler-server",
+  "version": "1.0.0",
+  "description": "Latexleaf TeX Live Compilation Pipeline & SyncTeX Parser Service",
+  "main": "compiler_server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node compiler_server.js"
+  },
+  "keywords": ["latex", "synctex", "compiler", "overleaf", "latexleaf"],
+  "author": "Latexleaf Team",
+  "license": "MIT"
+}

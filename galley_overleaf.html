@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Latexleaf — untitled.tex</title>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/eclipse.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css" />
+<style>
+  :root {
+    --green: #138a36;
+    --green-h: #0f7a2e;
+    --header: #1e2530;
+    --header-fg: #f3f5f7;
+    --muted: #6b7380;
+    --danger: #c0392b;
+    --ok: #1a7f37;
+    --font: "Segoe UI", system-ui, "Noto Sans", sans-serif;
+    --mono: "Cascadia Code", "SF Mono", "Consolas", monospace;
+  }
+  html[data-theme="light"] {
+    --tree: #f4f5f7;
+    --tree-b: #dfe1e6;
+    --editor: #ffffff;
+    --pdf: #d9d9d9;
+    --fg: #1f2328;
+    --fg-dim: #5c6370;
+    --panel: #ffffff;
+    --chip: #eef1f4;
+    --shadow: 0 8px 28px rgba(16, 22, 30, 0.18);
+    --cm-theme: eclipse;
+  }
+  html[data-theme="dark"] {
+    --tree: #161a22;
+    --tree-b: #2a3140;
+    --editor: #1e222a;
+    --pdf: #0e1116;
+    --fg: #e8eaee;
+    --fg-dim: #9aa3b2;
+    --panel: #1c212b;
+    --chip: #2a3140;
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    --cm-theme: material-darker;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font);
+    color: var(--fg);
+    background: var(--editor);
+    display: grid;
+    grid-template-rows: 40px 1fr 22px;
+    min-height: 100%;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  code { font-family: var(--mono); font-size: 0.92em; }
+
+  /* top bar — Overleaf-like */
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 8px 0 10px;
+    background: var(--header);
+    color: var(--header-fg);
+    user-select: none;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: none;
+    border: 0;
+    color: inherit;
+    padding: 0 10px 0 2px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+  }
+  .logo i {
+    width: 18px; height: 18px;
+    background: var(--green);
+    border-radius: 3px;
+    display: grid; place-items: center;
+    font-style: normal;
+    font-size: 11px;
+    color: #fff;
+  }
+  .proj-name {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font-size: 13px;
+    padding: 4px 8px;
+    border-radius: 3px;
+    min-width: 140px;
+  }
+  .proj-name:hover { background: rgba(255,255,255,.08); }
+  .top-btn {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 3px;
+    font-size: 13px;
+  }
+  .top-btn:hover { background: rgba(255,255,255,.1); }
+  .top-btn[aria-pressed="true"] { background: rgba(255,255,255,.16); }
+  .spacer { flex: 1; }
+  .recompile {
+    background: var(--green);
+    color: #fff;
+    border: 0;
+    height: 28px;
+    padding: 0 14px;
+    border-radius: 3px;
+    font-weight: 600;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 6px;
+  }
+  .recompile:hover { background: var(--green-h); }
+  .recompile:disabled { opacity: 0.65; cursor: wait; }
+  .recompile .spin {
+    width: 10px; height: 10px;
+    border: 2px solid rgba(255,255,255,.4);
+    border-top-color: #fff;
+    border-radius: 50%;
+    display: none;
+  }
+  .recompile.busy .spin { display: inline-block; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .free-pill {
+    font-size: 11px;
+    background: rgba(19,138,54,.25);
+    color: #b7ebc6;
+    padding: 2px 8px;
+    border-radius: 99px;
+    margin-right: 6px;
+  }
+
+  /* workspace */
+  .ws {
+    display: grid;
+    grid-template-columns: 220px 6px minmax(0, 1fr) 6px minmax(0, 1fr);
+    min-height: 0;
+    background: var(--tree);
+  }
+  body[data-layout="editor"] .ws { grid-template-columns: 220px 6px minmax(0, 1fr) 0 0; }
+  body[data-layout="editor"] .pdfcol, body[data-layout="editor"] .g2 { display: none; }
+  body[data-layout="pdf"] .ws { grid-template-columns: 0 0 0 0 minmax(0, 1fr); }
+  body[data-layout="pdf"] .tree, body[data-layout="pdf"] .edcol, body[data-layout="pdf"] .g1 { display: none; }
+  .gutter {
+    background: var(--tree-b);
+    cursor: col-resize;
+  }
+  .gutter:hover { background: var(--green); }
+
+  /* file tree */
+  .tree {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--tree-b);
+    background: var(--tree);
+  }
+  .tree-h {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fg-dim);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  .tree-h span { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .icon-btns { display: flex; gap: 2px; }
+  .icon-btns button {
+    background: none; border: 0; color: var(--fg-dim);
+    width: 22px; height: 22px; border-radius: 3px; font-size: 14px;
+  }
+  .icon-btns button:hover { background: var(--chip); color: var(--fg); }
+  .files { overflow: auto; flex: 1; padding: 0 6px 8px; }
+  .file {
+    display: flex; align-items: center; gap: 6px;
+    width: 100%; text-align: left;
+    background: none; border: 0;
+    padding: 4px 8px; border-radius: 3px;
+    font-size: 13px; color: var(--fg);
+  }
+  .file:hover { background: var(--chip); }
+  .file[aria-current="true"] { background: var(--chip); font-weight: 600; }
+  .file .dot { width: 8px; color: var(--fg-dim); font-family: var(--mono); font-size: 11px; }
+  .folder-lab {
+    font-size: 11px; color: var(--fg-dim); padding: 8px 8px 2px; font-weight: 600;
+  }
+  .tree-foot {
+    border-top: 1px solid var(--tree-b);
+    padding: 8px;
+    font-size: 11px;
+    color: var(--fg-dim);
+  }
+
+  /* editor column */
+  .edcol {
+    display: grid;
+    grid-template-rows: 32px 1fr;
+    min-width: 0;
+    background: var(--editor);
+    min-height: 0;
+  }
+  .tabs {
+    display: flex;
+    align-items: stretch;
+    background: var(--tree);
+    border-bottom: 1px solid var(--tree-b);
+    overflow-x: auto;
+  }
+  .tab {
+    display: flex; align-items: center; gap: 6px;
+    background: none; border: 0;
+    padding: 0 12px;
+    font-size: 12.5px;
+    color: var(--fg-dim);
+    border-right: 1px solid var(--tree-b);
+    white-space: nowrap;
+  }
+  .tab[aria-current="true"] {
+    background: var(--editor);
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .tab .x {
+    border: 0; background: none; color: inherit; padding: 0 0 0 4px; font-size: 14px; line-height: 1;
+  }
+  .cm-wrap { min-height: 0; overflow: hidden; }
+  .CodeMirror {
+    height: 100%;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  html[data-theme="light"] .CodeMirror { background: #fff; color: #1f2328; }
+  #fallback {
+    display: none; width: 100%; height: 100%; border: 0; resize: none;
+    padding: 12px 14px; font-family: var(--mono); font-size: 13.5px; line-height: 1.55;
+    background: var(--editor); color: var(--fg); outline: none;
+  }
+  body.no-cm #fallback { display: block; }
+  body.no-cm .cm-wrap .CodeMirror { display: none; }
+
+  /* pdf / review */
+  .pdfcol {
+    display: grid;
+    grid-template-rows: 36px 1fr;
+    min-width: 0;
+    background: var(--pdf);
+    min-height: 0;
+    border-left: 1px solid var(--tree-b);
+  }
+  .pdf-bar {
+    display: flex; align-items: center; gap: 4px;
+    padding: 0 8px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--tree-b);
+    font-size: 12.5px;
+  }
+  .pdf-bar button, .pdf-bar select {
+    background: none; border: 1px solid transparent;
+    height: 24px; padding: 0 8px; border-radius: 3px; color: var(--fg);
+  }
+  .pdf-bar button:hover { background: var(--chip); }
+  .pdf-bar button[aria-current="true"] {
+    background: var(--chip); font-weight: 600;
+  }
+  .pdf-bar .grow { flex: 1; }
+  .view { display: none; min-height: 0; overflow: auto; height: 100%; }
+  .view.on { display: block; }
+  .view.review.on { display: grid; }
+  .paper-stage { padding: 18px 12px 40px; }
+  .paper {
+    background: #fff;
+    color: #111;
+    width: min(440px, 100%);
+    margin: 0 auto;
+    min-height: 620px;
+    padding: 40px 42px 48px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.18), 0 12px 32px rgba(0,0,0,.12);
+  }
+  html[data-theme="dark"] .paper { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+  .paper .rh {
+    display: flex; justify-content: space-between;
+    font-size: 10px; color: #666; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin-bottom: 22px;
+  }
+  .paper h1 { font-size: 18px; text-align: center; margin: 0 0 8px; font-weight: 700; line-height: 1.3; }
+  .paper .by { text-align: center; font-size: 12px; font-style: italic; margin: 0 0 22px; color: #333; }
+  .paper h2 { font-size: 14px; margin: 16px 0 8px; }
+  .paper h3 { font-size: 13px; margin: 14px 0 6px; }
+  .paper p {
+    font-size: 12.2px; line-height: 1.55; text-align: justify; margin: 0 0 9px; cursor: pointer;
+  }
+  .paper p:hover { background: #fff6c8; }
+  .paper .folio { text-align: center; font-size: 11px; color: #666; margin-top: 28px; }
+  .empty-pdf {
+    height: 100%; display: grid; place-items: center; color: var(--fg-dim); text-align: center; padding: 32px;
+  }
+  .empty-pdf strong { display: block; color: var(--fg); margin-bottom: 6px; }
+  .log {
+    font-family: var(--mono); font-size: 12px; padding: 12px 14px; white-space: pre-wrap;
+    background: var(--panel); color: var(--fg); min-height: 100%;
+  }
+  .log button {
+    background: none; border: 0; color: var(--danger); text-decoration: underline; padding: 0; font: inherit;
+  }
+  .review {
+    display: none;
+    grid-template-rows: auto auto auto 1fr auto auto;
+    background: var(--panel);
+    height: 100%;
+  }
+  .review h3 { margin: 10px 14px 4px; font-size: 13px; }
+  .hint { margin: 0 14px 8px; font-size: 12px; color: var(--fg-dim); line-height: 1.4; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
+  .chips button {
+    background: var(--chip); border: 1px solid var(--tree-b);
+    height: 24px; padding: 0 8px; border-radius: 3px; font-size: 12px;
+  }
+  #instruction {
+    margin: 0 14px 8px; width: calc(100% - 28px); min-height: 64px;
+    border: 1px solid var(--tree-b); background: var(--editor);
+    padding: 8px 10px; resize: vertical; border-radius: 3px; outline: none;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 14px 8px; }
+  .primary {
+    background: var(--green); color: #fff; border: 0; height: 28px; padding: 0 12px; border-radius: 3px; font-weight: 600; font-size: 13px;
+  }
+  .ghost {
+    background: none; border: 1px solid var(--tree-b); height: 28px; padding: 0 10px; border-radius: 3px; font-size: 13px;
+  }
+  .draft-box {
+    margin: 0 14px 8px; border: 1px solid var(--tree-b); border-radius: 3px;
+    padding: 10px; overflow: auto; background: var(--editor);
+  }
+  .draft-meta { font-size: 11px; color: var(--fg-dim); margin-bottom: 6px; }
+  #draft { margin: 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+  .muted { color: var(--fg-dim); font-style: italic; }
+  .hist { border-top: 1px solid var(--tree-b); max-height: 80px; overflow: auto; padding: 6px 14px; }
+  .hist button {
+    display: block; width: 100%; text-align: left; background: none; border: 0;
+    padding: 3px 0; font-size: 12px; color: var(--fg-dim);
+  }
+
+  .status {
+    display: flex; align-items: center; gap: 14px;
+    padding: 0 10px; background: var(--header); color: #c5ccd6;
+    font-size: 11px; font-family: var(--mono);
+  }
+  .status .ok { color: #7dcea0; }
+  .status .bad { color: #f5b7b1; }
+
+  /* menus / modal */
+  .menu {
+    display: none; position: absolute; top: 40px; left: 120px;
+    background: var(--panel); color: var(--fg);
+    border: 1px solid var(--tree-b); box-shadow: var(--shadow);
+    min-width: 240px; z-index: 20; padding: 6px 0;
+  }
+  .menu.on { display: block; }
+  .menu button {
+    display: block; width: 100%; text-align: left;
+    background: none; border: 0; padding: 7px 14px; font-size: 13px;
+  }
+  .menu button:hover { background: var(--chip); }
+  .menu .sep { height: 1px; background: var(--tree-b); margin: 6px 0; }
+  .menu kbd { float: right; color: var(--fg-dim); font-family: var(--mono); font-size: 11px; }
+
+  .overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(12, 16, 22, .45); z-index: 30;
+    align-items: flex-start; justify-content: center; overflow: auto;
+    padding: 36px 16px;
+  }
+  .overlay.on { display: flex; }
+  .card {
+    background: var(--panel); color: var(--fg);
+    width: min(760px, 100%);
+    box-shadow: var(--shadow);
+    border-radius: 6px;
+    padding: 28px 32px 32px;
+  }
+  .card h1 { font-size: 22px; margin: 0 0 4px; }
+  .card .lede { color: var(--fg-dim); margin: 0 0 18px; font-size: 14px; }
+  .unlimited {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: #e8f7ee; color: #0d5c2a;
+    border: 1px solid #b7e4c7; padding: 10px 12px; border-radius: 4px; margin-bottom: 18px; font-size: 13.5px;
+  }
+  html[data-theme="dark"] .unlimited { background: #16301f; color: #b7ebc6; border-color: #1f6b3a; }
+  .grid-feat {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px;
+  }
+  .grid-feat h2 { font-size: 14px; margin: 0 0 6px; }
+  .grid-feat ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; }
+  .grid-feat li { margin: 0 0 4px; }
+  .later { opacity: .7; }
+  .card-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+  .toast {
+    position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+    background: var(--header); color: #fff; padding: 8px 14px; border-radius: 4px;
+    font-size: 13px; display: none; z-index: 40;
+  }
+  .toast.on { display: block; }
+
+  @media (max-width: 860px) {
+    .ws { grid-template-columns: 1fr; grid-template-rows: 160px 1fr 40vh; }
+    .gutter { display: none; }
+    .grid-feat { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; }
+  }
+</style>
+</head>
+<body data-layout="split">
+
+<header class="top">
+  <button class="logo" type="button" id="logoBtn" title="Features"><i>L</i> Latexleaf</button>
+  <input class="proj-name" id="projName" value="CareMind thesis" aria-label="Project name" />
+  <button class="top-btn" type="button" id="menuBtn">Menu</button>
+  <span class="spacer"></span>
+  <span class="free-pill">Community · unlimited · free</span>
+  <button class="top-btn" type="button" data-layout-btn="editor" title="Editor only">Editor</button>
+  <button class="top-btn" type="button" data-layout-btn="split" aria-pressed="true">Split</button>
+  <button class="top-btn" type="button" data-layout-btn="pdf">PDF</button>
+  <button class="top-btn" type="button" id="reviewTop">Review</button>
+  <button class="top-btn" type="button" id="themeBtn">Dark</button>
+  <button class="recompile" type="button" id="recompile">
+    <span class="spin"></span> Recompile
+  </button>
+</header>
+
+<div class="menu" id="menu">
+  <button type="button" id="mFeatures">Features<span></span></button>
+  <div class="sep"></div>
+  <button type="button" id="mWord">Word count</button>
+  <button type="button" id="mDownload">Download source</button>
+  <button type="button" id="mPdf">Download PDF (HTML stand-in)</button>
+  <div class="sep"></div>
+  <button type="button" data-engine="pdflatex">Compiler: pdfLaTeX</button>
+  <button type="button" data-engine="xelatex">Compiler: XeLaTeX (Bangla)</button>
+  <button type="button" data-engine="lualatex">Compiler: LuaLaTeX</button>
+  <div class="sep"></div>
+  <button type="button" id="mAuto">Auto-recompile: off</button>
+  <button type="button" id="mNewBubt">New from BUBT thesis</button>
+  <button type="button" id="mNewIeee">New from IEEE paper</button>
+  <button type="button" id="mNewBlank">New blank project</button>
+</div>
+
+<main class="ws" id="ws">
+  <nav class="tree" aria-label="File tree">
+    <div class="tree-h">
+      Files
+      <div class="icon-btns">
+        <button type="button" id="addFile" title="New file">＋</button>
+      </div>
+    </div>
+    <div class="files" id="fileList"></div>
+    <div class="tree-foot" id="treeFoot">0 files · unlimited storage</div>
+  </nav>
+  <div class="gutter g1" data-g="1"></div>
+  <section class="edcol">
+    <div class="tabs" id="tabs"></div>
+    <div class="cm-wrap">
+      <textarea id="fallback" spellcheck="false"></textarea>
+    </div>
+  </section>
+  <div class="gutter g2" data-g="2"></div>
+  <aside class="pdfcol">
+    <div class="pdf-bar">
+      <button type="button" data-view="pdf" aria-current="true">PDF</button>
+      <button type="button" data-view="logs">Logs</button>
+      <button type="button" data-view="review">Review / AI</button>
+      <span class="grow"></span>
+      <button type="button" id="zoomOut">−</button>
+      <span id="zoomLbl">100%</span>
+      <button type="button" id="zoomIn">+</button>
+    </div>
+    <div class="view on" id="view-pdf">
+      <div class="empty-pdf" id="virgin">
+        <div>
+          <strong>No PDF yet</strong>
+          Press Recompile. This demo paints an HTML page — a real install uses TeX Live → PDF.js.
+        </div>
+      </div>
+      <div class="paper-stage" id="paperStage" hidden>
+        <article class="paper" id="paper"></article>
+      </div>
+    </div>
+    <div class="view" id="view-logs"><div class="log" id="log">Ready. Unlimited compiles. No queue, no quota.</div></div>
+    <div class="view review" id="view-review">
+      <h3>Review — compositor</h3>
+      <p class="hint">AI drafts stay here. Nothing is written into the project until you Insert or Replace. Humanize never adds facts or citations. Unlimited queries in this Community build.</p>
+      <div class="chips" id="chips"></div>
+      <textarea id="instruction" placeholder="e.g. Expand the problem statement. British spelling. Do not invent citations."></textarea>
+      <div class="row">
+        <button class="primary" type="button" id="askBtn">Ask</button>
+        <button class="ghost" type="button" id="humanBtn">Humanize</button>
+        <label class="hint" style="margin:0">Strength
+          <select id="strength">
+            <option value="0">light</option>
+            <option value="1" selected>default</option>
+            <option value="2">heavy</option>
+          </select>
+        </label>
+      </div>
+      <div class="draft-box">
+        <div class="draft-meta" id="draftMeta">No draft</div>
+        <pre id="draft" class="muted">Select source, then Ask.</pre>
+      </div>
+      <div class="row">
+        <button class="ghost" type="button" id="insertBtn">Insert at cursor</button>
+        <button class="ghost" type="button" id="replaceBtn">Replace selection</button>
+      </div>
+      <div class="hist" id="hist">No queries this sitting.</div>
+    </div>
+  </aside>
+</main>
+
+<footer class="status">
+  <span id="job">idle</span>
+  <span id="engineLab">pdfLaTeX</span>
+  <span id="words">0 words</span>
+  <span id="caret">1:1</span>
+  <span id="logline">no log</span>
+  <span class="spacer"></span>
+  <span>Latexleaf Community · unlimited · no account</span>
+</footer>
+
+<div class="overlay on" id="welcome" role="dialog" aria-label="Features">
+  <div class="card">
+    <h1>Latexleaf</h1>
+    <p class="lede">An Overleaf-style LaTeX editor. Light and dark. Completely free — no plan, no compile cap, no AI quota.</p>
+    <div class="unlimited">
+      <div>
+        <strong>Unlimited on purpose.</strong>
+        Projects, files, recompiles, and compositor queries are not metered. This Community build never asks you to upgrade, because there is nothing to upgrade to.
+      </div>
+    </div>
+    <div class="grid-feat">
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li>File tree, tabs, new file</li>
+          <li>BUBT thesis, IEEE, blank templates</li>
+          <li>Rename the project in the header</li>
+          <li>Download source as a bundle</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Editor</h2>
+        <ul>
+          <li>CodeMirror LaTeX (textarea fallback)</li>
+          <li>Find — Ctrl/⌘ F</li>
+          <li>Word count, line:column</li>
+          <li>Light (Eclipse) / Dark (Material)</li>
+        </ul>
+      </div>
+      <div>
+        <h2>PDF</h2>
+        <ul>
+          <li>Recompile — Ctrl/⌘ Enter</li>
+          <li>pdfLaTeX, XeLaTeX, LuaLaTeX</li>
+          <li>Logs with file:line jump</li>
+          <li>Click a paragraph to sync to source</li>
+          <li>Editor / Split / PDF layout</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Review / AI</h2>
+        <ul>
+          <li>Ask on a selection — draft stays in Review</li>
+          <li>Insert or Replace only when you choose</li>
+          <li>Humanize: light / default / heavy</li>
+          <li>Chips: expand, shorten, cite TODO, Bangla→English</li>
+        </ul>
+      </div>
+      <div class="later">
+        <h2>This HTML demo fakes</h2>
+        <ul>
+          <li>TeX Live → real PDF.js pages</li>
+          <li>A live LLM behind Ask / Humanize</li>
+          <li>Cloud save and two-person share</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Keys</h2>
+        <ul>
+          <li>Ctrl/⌘ Enter — Recompile</li>
+          <li>Ctrl/⌘ F — Find</li>
+          <li>Ctrl/⌘ I — Insert draft</li>
+          <li>Ctrl/⌘ D — Toggle theme</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card-actions">
+      <button class="ghost" type="button" id="themeWelcome">Start in dark</button>
+      <button class="primary" type="button" id="startBtn">Start writing</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/stex/stex.min.js"></script>
+<script>
+const TEMPLATES = {
+  bubt: {
+    name: "CareMind thesis",
+    files: {
+      "main.tex": `\\documentclass[12pt,a4paper]{report}
+\\usepackage[margin=1in]{geometry}
+\\usepackage{times}
+\\title{CareMind: A Grounded Companion for Elderly Memory Support}
+\\author{Abdul Halim}
+\\date{September 2026}
+
+\\begin{document}
+\\maketitle
+\\tableofcontents
+\\input{chapter1}
+\\bibliographystyle{plain}
+\\bibliography{references}
+\\end{document}
+`,
+      "chapter1.tex": `\\chapter{Introduction}
+
+Existing digital care tools remind without knowing, store without understanding, and converse without being accountable to evidence.
+
+It is important to note that the landscape of elderly care applications plays a crucial role in the realm of ambient assisted living. Furthermore, these systems utilize a myriad of notifications to facilitate medication adherence.
+
+\\section{Problem statement}
+
+When a person living with mild cognitive impairment asks a household question, a generic chatbot may fabricate a soothing answer. That answer can be worse than silence.
+
+\\section{Aim}
+
+This work builds a companion that is allowed to abstain. Generation is bounded by retrieved family memory; if the store is empty, the system says so.
+`,
+      "references.bib": `@article{todo01elderlyui,
+  title = {[[ REPLACE ]] elderly user interface accessibility},
+  author = {TODO},
+  year = {2020}
+}
+`
+    }
+  },
+  ieee: {
+    name: "IEEE lab safety",
+    files: {
+      "main.tex": `\\documentclass[conference]{IEEEtran}
+\\title{Local Actuation for Laboratory Gas-Leak Safety}
+\\author{Abdul Halim}
+\\begin{document}
+\\maketitle
+\\begin{abstract}
+Network-independent local actuation is argued as the primary safety property of an ESP32 gas-leak monitor.
+\\end{abstract}
+\\input{body}
+\\end{document}
+`,
+      "body.tex": `\\section{Introduction}
+
+It is important to note that IoT dashboards play a crucial role in the realm of laboratory safety. A closed-loop alarm that still needs the campus Wi-Fi is not an alarm.
+
+\\section{Design}
+
+The node reads an MQ-series sensor, trips a relay on a local threshold, and only then attempts to notify a server.
+`
+    }
+  },
+  blank: {
+    name: "Untitled project",
+    files: {
+      "main.tex": `\\documentclass{article}
+\\title{Untitled}
+\\author{}
+\\begin{document}
+\\maketitle
+\\section{Notes}
+
+Write here.
+\\end{document}
+`
+    }
+  }
+};
+
+let project = JSON.parse(JSON.stringify(TEMPLATES.bubt));
+let current = "main.tex";
+let openTabs = ["main.tex"];
+let engine = "pdflatex";
+let zoom = 1;
+let draftKind = "empty";
+let history = [];
+let cm = null;
+let auto = false;
+let autoTimer = null;
+let lastCompiled = "";
+
+function toast(m) {
+  const t = document.getElementById("toast");
+  t.textContent = m;
+  t.classList.add("on");
+  setTimeout(() => t.classList.remove("on"), 1600);
+}
+
+function getValue() {
+  return cm ? cm.getValue() : document.getElementById("fallback").value;
+}
+function setValue(v) {
+  if (cm) cm.setValue(v);
+  else document.getElementById("fallback").value = v;
+}
+function flush() { project.files[current] = getValue(); }
+
+function themeName() {
+  return document.documentElement.dataset.theme === "dark" ? "material-darker" : "eclipse";
+}
+function applyTheme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.getElementById("themeBtn").textContent = dark ? "Light" : "Dark";
+  if (cm) cm.setOption("theme", themeName());
+  try { localStorage.setItem("latexleaf-theme", dark ? "dark" : "light"); } catch (e) {}
+}
+
+function renderTree() {
+  const box = document.getElementById("fileList");
+  box.innerHTML = "";
+  const names = Object.keys(project.files).sort();
+  const tex = names.filter((n) => n.endsWith(".tex"));
+  const bib = names.filter((n) => n.endsWith(".bib"));
+  const rest = names.filter((n) => !n.endsWith(".tex") && !n.endsWith(".bib"));
+  function group(label, arr) {
+    if (!arr.length) return;
+    const lab = document.createElement("div");
+    lab.className = "folder-lab";
+    lab.textContent = label;
+    box.appendChild(lab);
+    arr.forEach((name) => {
+      const b = document.createElement("button");
+      b.className = "file";
+      b.type = "button";
+      b.innerHTML = '<span class="dot">' + (name === "main.tex" ? "★" : "·") + "</span>" + name;
+      b.setAttribute("aria-current", name === current ? "true" : "false");
+      b.onclick = () => openFile(name);
+      box.appendChild(b);
+    });
+  }
+  group("LaTeX", tex);
+  group("Bibliography", bib);
+  group("Other", rest);
+  document.getElementById("treeFoot").textContent =
+    names.length + " files · unlimited storage · no size cap";
+}
+
+function renderTabs() {
+  const box = document.getElementById("tabs");
+  box.innerHTML = "";
+  openTabs.forEach((name) => {
+    const t = document.createElement("button");
+    t.className = "tab";
+    t.type = "button";
+    t.setAttribute("aria-current", name === current ? "true" : "false");
+    t.appendChild(document.createTextNode(name));
+    const x = document.createElement("span");
+    x.className = "x";
+    x.textContent = "×";
+    x.onclick = (e) => {
+      e.stopPropagation();
+      closeTab(name);
+    };
+    t.appendChild(x);
+    t.onclick = () => openFile(name);
+    box.appendChild(t);
+  });
+}
+
+function openFile(name) {
+  flush();
+  current = name;
+  if (!openTabs.includes(name)) openTabs.push(name);
+  setValue(project.files[name]);
+  document.title = "Latexleaf — " + name;
+  renderTree();
+  renderTabs();
+  updateMeta();
+}
+
+function closeTab(name) {
+  if (openTabs.length === 1) return;
+  openTabs = openTabs.filter((n) => n !== name);
+  if (current === name) openFile(openTabs[openTabs.length - 1]);
+  else renderTabs();
+}
+
+function updateMeta() {
+  const v = getValue();
+  const words = (v.match(/[A-Za-zঀ-৿]+/g) || []).length;
+  document.getElementById("words").textContent = words + " words";
+  if (cm) {
+    const c = cm.getCursor();
+    document.getElementById("caret").textContent = (c.line + 1) + ":" + (c.ch + 1);
+  } else {
+    const ta = document.getElementById("fallback");
+    const up = ta.value.slice(0, ta.selectionStart);
+    document.getElementById("caret").textContent =
+      up.split("\n").length + ":" + (up.length - up.lastIndexOf("\n"));
+  }
+}
+
+function bootCM() {
+  const ta = document.getElementById("fallback");
+  ta.value = project.files[current];
+  if (window.CodeMirror) {
+    cm = CodeMirror.fromTextArea(ta, {
+      mode: "stex",
+      lineNumbers: true,
+      lineWrapping: false,
+      indentUnit: 2,
+      tabSize: 2,
+      theme: themeName(),
+      extraKeys: {
+        Tab: function (c) { c.replaceSelection("  "); }
+      }
+    });
+    cm.on("change", () => {
+      project.files[current] = cm.getValue();
+      updateMeta();
+      if (auto) scheduleAuto();
+    });
+    cm.on("cursorActivity", updateMeta);
+  } else {
+    document.body.classList.add("no-cm");
+    ta.addEventListener("input", () => {
+      project.files[current] = ta.value;
+      updateMeta();
+      if (auto) scheduleAuto();
+    });
+    ta.addEventListener("keyup", updateMeta);
+    ta.addEventListener("click", updateMeta);
+  }
+  updateMeta();
+}
+
+function scheduleAuto() {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(recompile, 1400);
+}
+
+function setLayout(mode) {
+  document.body.dataset.layout = mode;
+  document.querySelectorAll("[data-layout-btn]").forEach((b) => {
+    b.setAttribute("aria-pressed", b.dataset.layoutBtn === mode ? "true" : "false");
+  });
+  if (cm) setTimeout(() => cm.refresh(), 50);
+}
+document.querySelectorAll("[data-layout-btn]").forEach((b) => {
+  b.onclick = () => setLayout(b.dataset.layoutBtn);
+});
+
+function setView(id) {
+  document.querySelectorAll(".pdf-bar [data-view]").forEach((b) => {
+    b.setAttribute("aria-current", b.dataset.view === id ? "true" : "false");
+  });
+  document.querySelectorAll(".pdfcol .view").forEach((v) => v.classList.remove("on"));
+  const pane = document.getElementById("view-" + id);
+  pane.classList.add("on");
+  if (id === "review") pane.classList.add("review");
+}
+document.querySelectorAll(".pdf-bar [data-view]").forEach((b) => {
+  b.onclick = () => setView(b.dataset.view);
+});
+document.getElementById("reviewTop").onclick = () => {
+  setLayout("split");
+  setView("review");
+};
+
+function strip(tex) {
+  return tex
+    .replace(/\\(?:textit|textbf|emph|cite|ref)\{([^}]*)\}/g, "$1")
+    .replace(/\\[a-zA-Z]+\*?(\[[^\]]*\])?\{([^}]*)\}/g, "$2")
+    .replace(/\\[a-zA-Z]+\*?/g, "")
+    .replace(/[{}%~]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function paintPdf() {
+  flush();
+  const all = Object.values(project.files).join("\n");
+  const title = (all.match(/\\title\{([^}]*)\}/) || [, "Untitled"])[1];
+  const author = (all.match(/\\author\{([^}]*)\}/) || [, ""])[1];
+  const paper = document.getElementById("paper");
+  paper.innerHTML = "";
+  paper.style.transform = "scale(" + zoom + ")";
+  paper.style.transformOrigin = "top center";
+  const rh = document.createElement("div");
+  rh.className = "rh";
+  rh.innerHTML = "<span>Latexleaf · HTML stand-in for PDF</span><span>" + engine + "</span>";
+  paper.appendChild(rh);
+  const h1 = document.createElement("h1");
+  h1.textContent = title;
+  paper.appendChild(h1);
+  if (author) {
+    const by = document.createElement("p");
+    by.className = "by";
+    by.textContent = author;
+    paper.appendChild(by);
+  }
+  const bodyFile = Object.keys(project.files).find((n) => n !== "main.tex" && n.endsWith(".tex")) || current;
+  const ch = project.files[bodyFile] || "";
+  const re = /\\(chapter|section|subsection)\{([^}]*)\}|((?:^|\n)(?!\\)[^\n]+)/g;
+  let m;
+  while ((m = re.exec(ch))) {
+    if (m[1] === "chapter") {
+      const h = document.createElement("h2");
+      h.textContent = m[2];
+      paper.appendChild(h);
+    } else if (m[1] === "section" || m[1] === "subsection") {
+      const h = document.createElement("h3");
+      h.textContent = m[2];
+      paper.appendChild(h);
+    } else {
+      const line = m[3].trim();
+      if (!line || line.startsWith("%") || line.startsWith("\\")) continue;
+      const p = document.createElement("p");
+      p.textContent = strip(line);
+      p.onclick = () => {
+        openFile(bodyFile);
+        const src = getValue();
+        const idx = src.indexOf(line.slice(0, 48));
+        if (cm && idx >= 0) {
+          const pre = src.slice(0, idx);
+          const ln = pre.split("\n").length - 1;
+          const chx = pre.length - pre.lastIndexOf("\n") - 1;
+          cm.setSelection({ line: ln, ch: chx }, { line: ln, ch: chx + line.length });
+          cm.focus();
+        }
+        toast("Synced to " + bodyFile);
+      };
+      paper.appendChild(p);
+    }
+  }
+  const folio = document.createElement("div");
+  folio.className = "folio";
+  folio.textContent = "1";
+  paper.appendChild(folio);
+  document.getElementById("virgin").hidden = true;
+  document.getElementById("paperStage").hidden = false;
+  lastCompiled = JSON.stringify(project.files);
+}
+
+function recompile() {
+  const btn = document.getElementById("recompile");
+  btn.classList.add("busy");
+  btn.disabled = true;
+  document.getElementById("job").textContent = "running " + engine;
+  setView("pdf");
+  setTimeout(() => {
+    paintPdf();
+    btn.classList.remove("busy");
+    btn.disabled = false;
+    document.getElementById("job").innerHTML = '<span class="ok">PDF ready</span>';
+    const bib = project.files["references.bib"] || "";
+    const bangla = /[ঀ-৿]/.test(Object.values(project.files).join(""));
+    const lines = [
+      "Latexleaf Community — unlimited compile",
+      "This is pdfTeX, Version 3.141592653 (mock)",
+      "entering extended mode",
+      "(" + current + ")",
+      "Output written on main.pdf (1 page, HTML stand-in).",
+      "Transcript written on main.log."
+    ];
+    const logEl = document.getElementById("log");
+    logEl.textContent = lines.join("\n") + "\n";
+    if (bib.includes("TODO")) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "references.bib:3  Warning — placeholder citation [[ REPLACE ]]";
+      b.onclick = () => {
+        openFile("references.bib");
+        if (cm) cm.setCursor(2, 0);
+      };
+      logEl.appendChild(b);
+      document.getElementById("logline").innerHTML = '<span class="bad">1 warning</span>';
+    } else {
+      document.getElementById("logline").textContent = "0 errors · 1 page";
+    }
+    if (bangla && engine === "pdflatex") {
+      logEl.appendChild(document.createTextNode("\nWarning: Bangla glyphs — Menu → XeLaTeX"));
+    }
+  }, 600);
+}
+document.getElementById("recompile").onclick = recompile;
+
+document.getElementById("zoomIn").onclick = () => setZoom(zoom + 0.1);
+document.getElementById("zoomOut").onclick = () => setZoom(zoom - 0.1);
+function setZoom(z) {
+  zoom = Math.min(1.5, Math.max(0.7, z));
+  document.getElementById("paper").style.transform = "scale(" + zoom + ")";
+  document.getElementById("zoomLbl").textContent = Math.round(zoom * 100) + "%";
+}
+
+const AIISMS = [
+  [/[Ii]t is important to note that /g, ""],
+  [/in the realm of /g, "in "],
+  [/plays a crucial role in/g, "matters for"],
+  [/the landscape of /g, ""],
+  [/a myriad of /g, "many "],
+  [/utilize/g, "use"],
+  [/facilitate/g, "help"],
+  [/Furthermore, /g, "Also, "],
+  [/Moreover, /g, "And "],
+  [/In conclusion, /g, "Altogether, "],
+  [/delve into/g, "look at"],
+  [/underscores the importance of/g, "shows why we need"],
+  [/robust and comprehensive/g, "careful"],
+  [/leverage /gi, "use "],
+  [/cutting-edge /gi, ""]
+];
+function humanize(text, strength) {
+  let out = text;
+  AIISMS.forEach(([re, to]) => { out = out.replace(re, to); });
+  out = out.replace(/  +/g, " ").replace(/\s+\./g, ".");
+  if (strength >= 1) {
+    const sentences = out.split(/(?<=\.)\s+/);
+    if (sentences.length >= 2 && sentences.every((s) => s.length > 90)) {
+      const mid = sentences[0];
+      const cut = mid.lastIndexOf(",", 80);
+      if (cut > 30) sentences[0] = mid.slice(0, cut) + "." + mid.slice(cut);
+      out = sentences.join(" ");
+    }
+  }
+  if (strength >= 2) {
+    out = out.replace(/\bHowever,/g, "Still,").replace(/\bTherefore,/g, "So").replace(/\bAdditionally,/g, "");
+  }
+  return out.trim();
+}
+function selection() {
+  if (cm) return cm.getSelection();
+  const ta = document.getElementById("fallback");
+  return ta.value.substring(ta.selectionStart, ta.selectionEnd);
+}
+function compose(instruction, sel) {
+  const q = (instruction || "").toLowerCase();
+  if (/shorten/.test(q) && sel) return sel.replace(/\s+/g, " ").split(/(?<=\.)\s+/).slice(0, 2).join(" ");
+  if (/cite|citation|bib/.test(q)) return (sel || "This claim") + " \\cite{TODO:key}.";
+  if (/বাংলা|bangla|english/.test(instruction || "")) {
+    return "Family memory must be retrieved before any reply is formed. If the store has no matching episode, the companion states that it does not know rather than inventing a household fact. \\cite{TODO:grounding}.";
+  }
+  if (/problem|aim|intro/.test(q)) {
+    return "It is important to note that the landscape of elderly care applications plays a crucial role in the realm of ambient assisted living. Furthermore, these systems utilize a myriad of notifications to facilitate medication adherence. A grounded companion instead retrieves household memory first, and remains silent when the store is empty.";
+  }
+  if (/expand/.test(q) && sel) {
+    return sel.trim() + " A system that answers from an empty store is not assisting; it is improvising. This thesis treats that improvisation as an architectural fault.";
+  }
+  if (sel) {
+    return sel.replace(/\.$/, "") + ". This thesis argues that template-bounded generation makes fabrication architecturally harder, provided the retrieval set is the only source the decoder may read.";
+  }
+  return "It is important to note that the landscape of elderly care applications plays a crucial role in the realm of ambient assisted living. Furthermore, these systems utilize a myriad of notifications to facilitate medication adherence.";
+}
+function setDraft(text, meta) {
+  const el = document.getElementById("draft");
+  el.textContent = text;
+  el.classList.toggle("muted", !text);
+  document.getElementById("draftMeta").textContent = meta;
+  draftKind = text ? "ready" : "empty";
+}
+function pushHist(label, text) {
+  history.unshift({ label, text });
+  history = history.slice(0, 8);
+  const box = document.getElementById("hist");
+  box.innerHTML = "";
+  history.forEach((h) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = h.label;
+    b.onclick = () => setDraft(h.text, "restored · " + h.label);
+    box.appendChild(b);
+  });
+}
+const CHIPS = [
+  ["Expand", "Expand this. Keep citations. Do not invent numbers."],
+  ["Shorten", "Shorten this to two sentences. Same facts."],
+  ["Cite TODO", "Add a \\cite{TODO:key} after the claim."],
+  ["EN from বাংলা", "Write academic English from this Bangla instruction. No new citations."],
+  ["Problem statement", "Write a problem statement. British spelling."]
+];
+CHIPS.forEach(([label, prompt]) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.onclick = () => {
+    document.getElementById("instruction").value = prompt;
+    ask();
+  };
+  document.getElementById("chips").appendChild(b);
+});
+function ask() {
+  const sel = selection();
+  const ins = document.getElementById("instruction").value;
+  document.getElementById("draftMeta").textContent = "composing…";
+  setView("review");
+  setTimeout(() => {
+    const text = compose(ins, sel.trim());
+    setDraft(text, sel ? "from selection in " + current : "from instruction · still a draft");
+    pushHist((ins || "query").slice(0, 48), text);
+  }, 350);
+}
+document.getElementById("askBtn").onclick = ask;
+document.getElementById("humanBtn").onclick = () => {
+  const strength = Number(document.getElementById("strength").value);
+  let raw = document.getElementById("draft").textContent;
+  if (draftKind === "empty") raw = selection() || getValue();
+  const out = humanize(raw, strength);
+  setDraft(out, "humanized · " + ["light", "default", "heavy"][strength] + " · facts unchanged");
+  pushHist("humanize " + strength, out);
+  setView("review");
+};
+function takeDraft() {
+  if (draftKind === "empty") { toast("No draft in Review"); return null; }
+  return document.getElementById("draft").textContent;
+}
+document.getElementById("insertBtn").onclick = () => {
+  const t = takeDraft();
+  if (!t) return;
+  if (cm) { cm.replaceSelection((cm.getSelection() ? "" : "\n") + t + "\n"); cm.focus(); }
+  else {
+    const ta = document.getElementById("fallback");
+    ta.setRangeText("\n" + t + "\n", ta.selectionStart, ta.selectionEnd, "end");
+  }
+  flush();
+  updateMeta();
+};
+document.getElementById("replaceBtn").onclick = () => {
+  const t = takeDraft();
+  if (!t) return;
+  if (cm) {
+    if (!cm.getSelection()) { document.getElementById("draftMeta").textContent = "Select the passage first"; return; }
+    cm.replaceSelection(t);
+    cm.focus();
+  } else {
+    const ta = document.getElementById("fallback");
+    if (ta.selectionStart === ta.selectionEnd) { toast("Select the passage first"); return; }
+    ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, "end");
+  }
+  flush();
+};
+
+/* menu */
+const menu = document.getElementById("menu");
+document.getElementById("menuBtn").onclick = (e) => {
+  e.stopPropagation();
+  menu.classList.toggle("on");
+};
+document.addEventListener("click", () => menu.classList.remove("on"));
+menu.addEventListener("click", (e) => e.stopPropagation());
+
+function setEngine(e) {
+  engine = e;
+  document.getElementById("engineLab").textContent =
+    e === "pdflatex" ? "pdfLaTeX" : e === "xelatex" ? "XeLaTeX" : "LuaLaTeX";
+  toast("Compiler: " + document.getElementById("engineLab").textContent);
+}
+document.querySelectorAll("[data-engine]").forEach((b) => {
+  b.onclick = () => { setEngine(b.dataset.engine); menu.classList.remove("on"); };
+});
+document.getElementById("mAuto").onclick = () => {
+  auto = !auto;
+  document.getElementById("mAuto").textContent = "Auto-recompile: " + (auto ? "on" : "off");
+  toast("Auto-recompile " + (auto ? "on" : "off"));
+};
+document.getElementById("mWord").onclick = () => {
+  flush();
+  const all = Object.values(project.files).join(" ");
+  const w = (all.match(/[A-Za-zঀ-৿]+/g) || []).length;
+  toast(w + " words in project (unlimited)");
+  menu.classList.remove("on");
+};
+function loadTemplate(key) {
+  project = JSON.parse(JSON.stringify(TEMPLATES[key]));
+  current = "main.tex";
+  openTabs = ["main.tex"];
+  document.getElementById("projName").value = project.name;
+  setValue(project.files[current]);
+  renderTree();
+  renderTabs();
+  document.getElementById("virgin").hidden = false;
+  document.getElementById("paperStage").hidden = true;
+  menu.classList.remove("on");
+  toast("Loaded " + project.name);
+}
+document.getElementById("mNewBubt").onclick = () => loadTemplate("bubt");
+document.getElementById("mNewIeee").onclick = () => loadTemplate("ieee");
+document.getElementById("mNewBlank").onclick = () => loadTemplate("blank");
+
+function downloadSource() {
+  flush();
+  const parts = Object.keys(project.files).map((n) => "% ===== " + n + " =====\n" + project.files[n]);
+  const blob = new Blob([parts.join("\n\n")], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (document.getElementById("projName").value || "latexleaf") + ".tex.txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+document.getElementById("mDownload").onclick = downloadSource;
+document.getElementById("mPdf").onclick = () => {
+  recompile();
+  toast("Demo has no binary PDF — download source instead");
+};
+
+document.getElementById("addFile").onclick = () => {
+  const name = prompt("New file (unlimited)", "notes.tex");
+  if (!name) return;
+  let n = name.trim();
+  if (!/\.(tex|bib|sty|cls|txt)$/.test(n)) n += ".tex";
+  if (project.files[n]) { toast("Already exists"); return; }
+  project.files[n] = "% " + n + "\n";
+  openFile(n);
+};
+
+document.getElementById("projName").addEventListener("change", () => {
+  project.name = document.getElementById("projName").value;
+});
+
+document.getElementById("themeBtn").onclick = () => {
+  applyTheme(document.documentElement.dataset.theme !== "dark");
+};
+document.getElementById("themeWelcome").onclick = () => {
+  applyTheme(true);
+  closeWelcome();
+};
+function closeWelcome() {
+  document.getElementById("welcome").classList.remove("on");
+  if (cm) setTimeout(() => cm.refresh(), 40);
+}
+document.getElementById("startBtn").onclick = closeWelcome;
+document.getElementById("logoBtn").onclick = () => document.getElementById("welcome").classList.add("on");
+document.getElementById("mFeatures").onclick = () => {
+  document.getElementById("welcome").classList.add("on");
+  menu.classList.remove("on");
+};
+
+document.addEventListener("keydown", (e) => {
+  const meta = e.ctrlKey || e.metaKey;
+  if (meta && e.key === "Enter") { e.preventDefault(); recompile(); }
+  if (meta && e.key.toLowerCase() === "i") { e.preventDefault(); document.getElementById("insertBtn").click(); }
+  if (meta && e.key.toLowerCase() === "d") { e.preventDefault(); document.getElementById("themeBtn").click(); }
+  if (e.key === "Escape") {
+    document.getElementById("welcome").classList.remove("on");
+    menu.classList.remove("on");
+  }
+});
+
+/* resize gutters */
+(function () {
+  const ws = document.getElementById("ws");
+  let drag = null;
+  ws.querySelectorAll(".gutter").forEach((g) => {
+    g.addEventListener("mousedown", (e) => {
+      drag = { g: g.dataset.g, x: e.clientX, cols: getComputedStyle(ws).gridTemplateColumns.split(" ") };
+      e.preventDefault();
+    });
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const cols = [...drag.cols];
+    if (drag.g === "1") {
+      const w = Math.max(140, parseFloat(cols[0]) + dx);
+      cols[0] = w + "px";
+    } else {
+      const left = parseFloat(cols[2]) + dx;
+      const right = parseFloat(cols[4]) - dx;
+      if (left > 180 && right > 180) {
+        cols[2] = left + "px";
+        cols[4] = right + "px";
+      }
+    }
+    ws.style.gridTemplateColumns = cols.join(" ");
+    drag.x = e.clientX;
+    drag.cols = cols;
+    if (cm) cm.refresh();
+  });
+  window.addEventListener("mouseup", () => { drag = null; });
+})();
+
+try {
+  const saved = localStorage.getItem("latexleaf-theme") || localStorage.getItem("galley-theme");
+  if (saved === "dark") applyTheme(true);
+} catch (e) {}
+
+renderTree();
+renderTabs();
+bootCM();
+</script>
+</body>
+</html>
