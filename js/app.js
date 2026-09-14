@@ -61,6 +61,10 @@ class LatexleafApp {
 
     // 4. Run initial compilation to render live PDF
     this.recompile();
+
+    // 5. Initialize Flutter-grade animations & micro-interactions
+    this.initFlutterInkRipples();
+    this.initNavTabIndicator();
   }
 
   cacheDom() {
@@ -908,6 +912,7 @@ class LatexleafApp {
       tab.addEventListener('click', () => {
         document.querySelectorAll('.ol-nav-tab').forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
+        this.updateNavTabIndicator(tab);
         const tabId = tab.dataset.tab;
         if (tabId === 'history') {
           this.openHistoryModal();
@@ -1554,6 +1559,8 @@ SyncTeX written on main.synctex.gz.)`;
 
   // --- RECOMPILE PIPELINE & ERROR LOGGING ---
   async recompile(silent = false) {
+    const recompileWrap = document.getElementById('recompileBtnWrap');
+    if (recompileWrap) recompileWrap.classList.add('compiling');
     this.dom.recompileBtn.classList.add('compiling');
     this.setHtml('recompileIcon', ICONS.spinner);
     if (this.dom.recompileLabel) this.dom.recompileLabel.textContent = 'Compiling...';
@@ -1620,9 +1627,14 @@ SyncTeX written on main.synctex.gz.)`;
       this.setStatus(`Compilation error: ${err.message}`, false, true);
       if (!silent) this.showToast(`Compilation failed: ${err.message}`, 'error');
     } finally {
+      if (recompileWrap) recompileWrap.classList.remove('compiling');
       this.dom.recompileBtn.classList.remove('compiling');
       this.setHtml('recompileIcon', ICONS.recompile);
       if (this.dom.recompileLabel) this.dom.recompileLabel.textContent = 'Recompile';
+      if (recompileWrap && (!this.lastParsedLog || this.lastParsedLog.errorCount === 0)) {
+        recompileWrap.classList.add('success-burst');
+        setTimeout(() => recompileWrap.classList.remove('success-burst'), 600);
+      }
     }
   }
 
@@ -2589,18 +2601,72 @@ SyncTeX written on main.synctex.gz.)`;
     if (!container) return;
 
     const toast = document.createElement('div');
-    toast.className = 'toast';
-    const icon = type === 'error' ? '⚠️' : type === 'success' ? ICONS.check : 'ℹ️';
-    toast.innerHTML = `<span>${icon}</span><span>${this.escapeHtml(msg)}</span>`;
+    toast.className = `toast toast-${type}`;
+    const icon = type === 'error' ? '⚠️' : type === 'success' ? '✓' : 'ℹ️';
+    toast.innerHTML = `<span class="toast-icon">${icon}</span><span>${this.escapeHtml(msg)}</span>`;
 
     container.appendChild(toast);
 
     setTimeout(() => {
-      toast.style.opacity = '0';
-      toast.style.transform = 'translateY(10px)';
-      toast.style.transition = 'all 0.2s ease';
-      setTimeout(() => toast.remove(), 200);
+      toast.classList.add('toast-exit');
+      setTimeout(() => toast.remove(), 240);
     }, 2800);
+  }
+
+  // --- FLUTTER-GRADE MOTION & INTERACTIVE HELPERS ---
+  initFlutterInkRipples() {
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target.closest(
+        '.ol-nav-tab, .ol-menu-btn, .ol-recompile-main, .ol-recompile-caret, ' +
+        '.ol-btn-ghost, .ol-btn-icon, .brand-logo, .pdf-tool-btn, .direct-sync-btn, ' +
+        '.tree-action-btn, .format-btn, .snippet-chip, .editor-tab-item, ' +
+        '.btn-secondary, .btn-accept-diff, .btn-primary, .menu-download-card, ' +
+        '.quick-jump-chip, .outline-item, .drawer-tab, .view-mode-btn, .sub-icon-btn, ' +
+        '.icon-btn, .layout-icon-btn, .context-item'
+      );
+      if (!target) return;
+
+      const rect = target.getBoundingClientRect();
+      const diameter = Math.max(rect.width, rect.height) * 1.5;
+      const radius = diameter / 2;
+
+      const ripple = document.createElement('span');
+      const isDarkSurface = target.closest('.overleaf-topbar') || target.classList.contains('btn-primary') || target.classList.contains('btn-accept-diff') || target.classList.contains('ol-recompile-main');
+      ripple.className = 'flutter-ink-ripple' + (!isDarkSurface && document.documentElement.dataset.theme === 'light' ? ' flutter-ink-ripple-dark' : '');
+      ripple.style.width = ripple.style.height = `${diameter}px`;
+      ripple.style.left = `${e.clientX - rect.left - radius}px`;
+      ripple.style.top = `${e.clientY - rect.top - radius}px`;
+
+      target.classList.add('flutter-ripple-host');
+      target.appendChild(ripple);
+
+      setTimeout(() => {
+        ripple.remove();
+      }, 550);
+    }, { passive: true });
+  }
+
+  initNavTabIndicator() {
+    const activeTab = document.querySelector('.ol-nav-tab.active') || document.getElementById('navTabEditor');
+    if (activeTab) {
+      setTimeout(() => this.updateNavTabIndicator(activeTab), 50);
+    }
+    window.addEventListener('resize', () => {
+      const current = document.querySelector('.ol-nav-tab.active');
+      if (current) this.updateNavTabIndicator(current);
+    });
+  }
+
+  updateNavTabIndicator(activeTab) {
+    const indicator = document.getElementById('olTabIndicator');
+    const container = document.getElementById('mainNavTabs');
+    if (!indicator || !container || !activeTab) return;
+    const cRect = container.getBoundingClientRect();
+    const tRect = activeTab.getBoundingClientRect();
+    const left = tRect.left - cRect.left;
+    const width = tRect.width;
+    indicator.style.left = `${left}px`;
+    indicator.style.width = `${width}px`;
   }
 
   escapeHtml(str) {

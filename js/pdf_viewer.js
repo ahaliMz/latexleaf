@@ -154,6 +154,11 @@ export class PDFViewer {
       this.onPageChange(this.currentPage, this.totalPages || 18);
       const sheet = document.getElementById('prlPaperSheet');
       if (sheet && this.viewport) {
+        sheet.classList.remove('pdf-page-transition');
+        void sheet.offsetWidth; // Trigger reflow for animation restart
+        sheet.classList.add('pdf-page-transition');
+        setTimeout(() => sheet.classList.remove('pdf-page-transition'), 280);
+
         const total = this.totalPages || 18;
         const scrollFraction = Math.max(0, (pageNum - 1) / Math.max(1, total - 1));
         const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);

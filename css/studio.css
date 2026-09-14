@@ -64,6 +64,21 @@
   --modal-bg: #ffffff;
   --card-bg: #f8fafc;
   --card-border: #e2e8f0;
+
+  /* Flutter Material 3 & Cupertino Motion Tokens */
+  --ease-flutter-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-flutter-emphasized: cubic-bezier(0.2, 0, 0, 1.0);
+  --ease-flutter-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1.0);
+  --ease-flutter-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-flutter-bounce: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --ease-flutter-standard: cubic-bezier(0.4, 0.0, 0.2, 1);
+
+  /* Flutter Elevation Shadows */
+  --elevation-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.08);
+  --elevation-2: 0 3px 8px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.08);
+  --elevation-3: 0 8px 18px rgba(0,0,0,0.15), 0 3px 6px rgba(0,0,0,0.08);
+  --elevation-4: 0 14px 28px rgba(0,0,0,0.18), 0 5px 10px rgba(0,0,0,0.1);
+  --elevation-5: 0 24px 48px rgba(0,0,0,0.22), 0 8px 16px rgba(0,0,0,0.12);
 }
 
 [data-theme="dark"] {
@@ -1421,15 +1436,15 @@ button, input, select, textarea {
   position: fixed;
   inset: 0;
   background: var(--modal-overlay);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.25s var(--ease-flutter-emphasized), backdrop-filter 0.25s var(--ease-flutter-emphasized);
 }
 
 .modal-overlay.open {
@@ -1439,19 +1454,22 @@ button, input, select, textarea {
 
 .modal-dialog {
   background: var(--modal-bg);
-  border-radius: 12px;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  box-shadow: 0 28px 64px -12px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--card-border);
+  border: none;
   max-height: 90vh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  animation: modalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: scale(0.92) translateY(18px);
+  opacity: 0;
+  transition: transform 0.3s var(--ease-flutter-spring), opacity 0.22s var(--ease-flutter-emphasized);
+  will-change: transform, opacity;
 }
 
-@keyframes modalPop {
-  from { transform: scale(0.95); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+.modal-overlay.open .modal-dialog {
+  transform: scale(1) translateY(0);
+  opacity: 1;
 }
 
 .modal-header {
@@ -1624,24 +1642,73 @@ button, input, select, textarea {
 }
 
 .toast {
-  background: #0f172a;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   color: #f8fafc;
-  padding: 10px 16px;
-  border-radius: 8px;
-  font-size: 12.5px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  font-size: 13px;
   font-weight: 500;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   pointer-events: auto;
-  animation: toastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: flutterSnackBarIn 0.32s var(--ease-flutter-spring) forwards;
+  will-change: transform, opacity;
+  position: relative;
+  overflow: hidden;
 }
 
-@keyframes toastIn {
-  from { transform: translateY(12px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+.toast::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #3b82f6;
+  border-radius: 4px 0 0 4px;
+}
+
+.toast.toast-success::before {
+  background: #10b981;
+  box-shadow: 0 0 10px #10b981;
+}
+
+.toast.toast-error::before {
+  background: #ef4444;
+  box-shadow: 0 0 10px #ef4444;
+}
+
+.toast.toast-exit {
+  animation: flutterSnackBarOut 0.22s var(--ease-flutter-emphasized) forwards;
+}
+
+@keyframes flutterSnackBarIn {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.88);
+  }
+  70% {
+    transform: translateY(-3px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes flutterSnackBarOut {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.92);
+  }
 }
 
 /* Settings Form Controls */
@@ -3901,5 +3968,297 @@ button, input, select, textarea {
   color: #24292f;
   font-weight: 600;
 }
+
+/* ==========================================================================
+   FLUTTER-GRADE ANIMATION & INTERACTIVE UI SYSTEM (Material 3 & Cupertino)
+   ========================================================================== */
+
+/* 1. Flutter InkWell Ripple Wave */
+.flutter-ripple-host {
+  position: relative !important;
+  overflow: hidden !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+.flutter-ink-ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.32);
+  transform: scale(0);
+  animation: flutterInkWave 0.52s var(--ease-flutter-emphasized) forwards;
+  will-change: transform, opacity;
+  z-index: 100;
+}
+
+[data-theme="light"] .flutter-ink-ripple-dark {
+  background: rgba(16, 185, 129, 0.22);
+}
+
+@keyframes flutterInkWave {
+  0% {
+    transform: scale(0);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* 2. Universal Spring Press States (Tactile Feedback) */
+.ol-nav-tab,
+.ol-menu-btn,
+.ol-recompile-main,
+.ol-recompile-caret,
+.ol-btn-ghost,
+.ol-btn-icon,
+.brand-logo,
+.pdf-tool-btn,
+.direct-sync-btn,
+.tree-action-btn,
+.format-btn,
+.snippet-chip,
+.editor-tab-item,
+.btn-secondary,
+.btn-accept-diff,
+.btn-primary,
+.menu-download-card,
+.quick-jump-chip,
+.outline-item,
+.drawer-tab,
+.view-mode-btn,
+.sub-icon-btn,
+.icon-btn,
+.layout-icon-btn {
+  transition: transform 0.14s var(--ease-flutter-spring),
+              box-shadow 0.2s var(--ease-flutter-emphasized),
+              background 0.16s ease,
+              border-color 0.16s ease,
+              color 0.16s ease !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ol-nav-tab:active,
+.ol-menu-btn:active,
+.ol-recompile-main:active,
+.ol-recompile-caret:active,
+.ol-btn-ghost:active,
+.ol-btn-icon:active,
+.brand-logo:active,
+.pdf-tool-btn:active,
+.direct-sync-btn:active,
+.tree-action-btn:active,
+.format-btn:active,
+.snippet-chip:active,
+.editor-tab-item:active,
+.btn-secondary:active,
+.btn-accept-diff:active,
+.btn-primary:active,
+.menu-download-card:active,
+.quick-jump-chip:active,
+.outline-item:active,
+.drawer-tab:active,
+.view-mode-btn:active,
+.sub-icon-btn:active,
+.icon-btn:active,
+.layout-icon-btn:active {
+  transform: scale(0.95) !important;
+}
+
+/* Hover Elevation for actionable cards & chips */
+.menu-download-card:hover,
+.snippet-chip:hover,
+.quick-jump-chip:hover {
+  transform: translateY(-1.5px);
+  box-shadow: var(--elevation-2);
+}
+
+.tree-action-btn:hover,
+.format-btn:hover,
+.pdf-tool-btn:hover {
+  transform: translateY(-1px);
+}
+
+/* 3. Flutter TabBar Sliding Indicator */
+.ol-nav-tabs {
+  position: relative !important;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+
+.ol-tab-indicator {
+  position: absolute;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #10b981, #34d399);
+  border-radius: 3px 3px 0 0;
+  box-shadow: 0 -1px 8px rgba(16, 185, 129, 0.5);
+  transition: left 0.3s var(--ease-flutter-spring), width 0.3s var(--ease-flutter-spring);
+  pointer-events: none;
+  z-index: 2;
+  display: block;
+}
+
+.ol-nav-tab {
+  position: relative;
+  z-index: 3;
+}
+
+.ol-nav-tab.active::after {
+  display: none !important; /* Replaced by sliding indicator */
+}
+
+/* 4. Master Recompile Button Compiling & Success Burst */
+@keyframes flutterSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes flutterPulseEmerald {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75), 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(16, 185, 129, 0), 0 4px 14px rgba(16, 185, 129, 0.4);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0), 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+}
+
+@keyframes flutterSuccessBurst {
+  0% { transform: scale(1); filter: brightness(1); }
+  35% { transform: scale(1.09); filter: brightness(1.3); }
+  70% { transform: scale(0.98); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.ol-recompile-split.compiling {
+  animation: flutterPulseEmerald 1.25s infinite var(--ease-flutter-emphasized) !important;
+}
+
+.ol-recompile-split.compiling #recompileIcon svg {
+  animation: flutterSpin 0.75s linear infinite !important;
+}
+
+.ol-recompile-split.success-burst {
+  animation: flutterSuccessBurst 0.55s var(--ease-flutter-spring) !important;
+}
+
+/* 5. Flutter Slide-Out Drawer & Staggered Elements */
+.project-menu-drawer {
+  transition: transform 0.34s var(--ease-flutter-emphasized) !important;
+  will-change: transform;
+}
+
+.project-menu-drawer.open .menu-section {
+  animation: flutterStaggerSlideIn 0.36s var(--ease-flutter-decelerate) both;
+}
+
+.project-menu-drawer.open .menu-section:nth-child(1) { animation-delay: 0.04s; }
+.project-menu-drawer.open .menu-section:nth-child(2) { animation-delay: 0.09s; }
+.project-menu-drawer.open .menu-section:nth-child(3) { animation-delay: 0.14s; }
+.project-menu-drawer.open .menu-section:nth-child(4) { animation-delay: 0.19s; }
+
+@keyframes flutterStaggerSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 6. Flutter Floating Popovers & Menus */
+.ol-floating-menu {
+  animation: flutterPopoverEnter 0.22s var(--ease-flutter-spring) forwards !important;
+  transform-origin: top right;
+  border-radius: 10px !important;
+  box-shadow: 0 18px 42px -6px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.1) !important;
+}
+
+#recompileMenu {
+  transform-origin: top left !important;
+}
+
+@keyframes flutterPopoverEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.context-item {
+  transition: background 0.12s ease, transform 0.12s var(--ease-flutter-decelerate), color 0.12s ease;
+}
+
+.context-item:hover {
+  transform: translateX(3px);
+}
+
+/* 7. File Tree & Outline Micro-Interactions */
+.tree-item {
+  transition: background 0.14s ease, transform 0.14s var(--ease-flutter-decelerate) !important;
+  border-radius: 4px;
+}
+
+.tree-item:hover {
+  transform: translateX(3px);
+}
+
+.outline-item {
+  transition: background 0.14s ease, transform 0.14s var(--ease-flutter-decelerate), color 0.14s ease !important;
+  border-radius: 4px;
+}
+
+.outline-item:hover {
+  transform: translateX(3px);
+}
+
+/* 8. PDF Sheet & Canvas Smooth Zoom Transition */
+.prl-paper-sheet {
+  transition: transform 0.24s var(--ease-flutter-emphasized), box-shadow 0.24s var(--ease-flutter-emphasized) !important;
+  transform-origin: top center !important;
+  will-change: transform;
+}
+
+.pdf-viewport canvas {
+  transition: transform 0.24s var(--ease-flutter-emphasized) !important;
+  transform-origin: top center !important;
+  will-change: transform;
+}
+
+/* PDF Page Turn Fade-Through */
+.pdf-page-transition {
+  animation: pdfPageFadeThrough 0.22s var(--ease-flutter-emphasized);
+}
+
+@keyframes pdfPageFadeThrough {
+  0% {
+    opacity: 0.6;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 9. Bottom Logs Drawer Smooth Sheet Pull-Up */
+.ol-logs-drawer {
+  transition: height 0.32s var(--ease-flutter-emphasized), transform 0.32s var(--ease-flutter-emphasized) !important;
+  will-change: height, transform;
+}
+
 
 
