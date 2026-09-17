@@ -6,6 +6,7 @@ import { PDFViewer } from './pdf_viewer.js';
 import { SyncTeXEngine } from './synctex_engine.js';
 import { CompilerClient } from './compiler_client.js';
 import { AICompositor } from './ai_compositor.js';
+import { AuthService } from './auth_service.js';
 import { ICONS } from './icons.js';
 import { TEMPLATES } from './templates.js';
 
@@ -14,6 +15,7 @@ class LatexleafApp {
     this.fileManager = new FileManager();
     this.syncTeX = new SyncTeXEngine();
     this.compiler = new CompilerClient();
+    this.auth = new AuthService();
     this.ai = new AICompositor({
       onApplyDiff: (newText) => this.handleApplyDiff(newText)
     });
@@ -30,6 +32,18 @@ class LatexleafApp {
     this.bindEvents();
     this.initTheme();
     this.loadSettings();
+
+    // Setup Auth State
+    this.auth.onAuthStateChanged((user) => {
+      const nameEl = document.getElementById('popoverUserName');
+      const emailEl = document.getElementById('popoverUserEmail');
+      const tierEl = document.getElementById('popoverUserTier');
+      if (nameEl && user) nameEl.textContent = user.name || 'Academic User';
+      if (emailEl && user) emailEl.textContent = user.email || 'user@stanford.edu';
+      if (tierEl && user) {
+        tierEl.textContent = user.isStudent ? '🎓 Student Pro' : 'Free Tier';
+      }
+    });
 
     // 1. Initialize Monaco Editor with context-aware autocomplete
     this.editor = new MonacoEditorManager(this.dom.editorContainer, {
@@ -86,7 +100,6 @@ class LatexleafApp {
       themeBtn: document.getElementById('popoverThemeToggle'),
       jumpToPdfBtn: document.getElementById('directSyncBtn'),
       logDrawer: document.getElementById('olLogsDrawer'),
-      drawerToggle: document.getElementById('toggleLogsDrawerExpand'),
       errorBadge: document.getElementById('errorCountBadge'),
       warningBadge: null,
       drawerContent: document.getElementById('olLogItemsContainer'),
@@ -292,11 +305,6 @@ class LatexleafApp {
 
     // Gutters Dragging
     this.setupGutters();
-
-    // Log Drawer Toggle
-    this.dom.drawerToggle.addEventListener('click', () => {
-      this.dom.logDrawer.classList.toggle('collapsed');
-    });
 
     // Drawer Tabs (Errors vs Warnings vs Raw Log)
     document.querySelectorAll('[data-log-tab]').forEach(tabBtn => {

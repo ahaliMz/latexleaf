@@ -59,9 +59,10 @@
       <div class="ol-tab-indicator" id="olTabIndicator"></div>
       <button class="ol-nav-tab active" id="navTabEditor" data-tab="editor">Editor</button>
       <button class="ol-nav-tab" id="navTabHistory" data-tab="history">History</button>
+      <a href="landing.html" class="ol-nav-tab" style="text-decoration:none; display:inline-flex; align-items:center; gap:5px; color:#cbd5e1;" title="View Landing Page, Services & Student .edu Free Tier">🎓 Services &amp; .edu</a>
     </div>
 
-    <!-- Right Controls: Layout Switcher, Master Recompile, Logs & Actions -->
+    <!-- Right Controls: Layout Switcher, Collaborators, Master Recompile, Logs & Actions -->
     <div class="topbar-right" style="gap:8px;">
       <!-- Layout Cluster in Topbar -->
       <div class="layout-icons-cluster" title="Switch layout">
@@ -74,6 +75,12 @@
         <button class="layout-icon-btn" data-layout="pdf" title="PDF Only">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="15" y1="3" x2="15" y2="21"></line></svg>
         </button>
+      </div>
+
+      <!-- Active Collaborators Avatars Presence -->
+      <div class="ol-collab-avatars" id="collabAvatarsBtn" title="Active Collaborators (2 Online - Sarah Chen, Alex Thorne)">
+        <div class="ol-avatar-circle av" title="Sarah Chen (Online in main.tex)">SC</div>
+        <div class="ol-avatar-circle er" title="Alex Thorne (Reviewing PDF)">AT</div>
       </div>
 
       <!-- Master Recompile Split Button -->
@@ -1195,11 +1202,15 @@
 </div>
 
 <!-- Profile Popover -->
-<div class="ol-floating-menu" id="profilePopover" style="display:none; position:fixed; top:36px; right:10px; background:#ffffff; border:1px solid #d0d7de; border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,0.15); width:200px; z-index:1100; overflow:hidden; font-size:12px;">
-  <div style="padding:10px 12px; border-bottom:1px solid #d0d7de; background:#f6f8fa;">
-    <div style="font-weight:600; color:#24292f;">Abdul Halim</div>
-    <div style="font-size:11px; color:#57606a;">LaTeX Researcher</div>
+<div class="ol-floating-menu" id="profilePopover" style="display:none; position:fixed; top:42px; right:10px; background:#ffffff; border:1px solid #d0d7de; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); width:230px; z-index:1100; overflow:hidden; font-size:12px;">
+  <div style="padding:12px; border-bottom:1px solid #d0d7de; background:#f6f8fa;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div style="font-weight:700; color:#24292f;" id="popoverUserName">Abdul Halim</div>
+      <span style="font-size:10px; background:#dafbe1; color:#1a7f37; padding:2px 6px; border-radius:10px; font-weight:700;" id="popoverUserTier">🎓 Student Pro</span>
+    </div>
+    <div style="font-size:11px; color:#57606a;" id="popoverUserEmail">student@stanford.edu</div>
   </div>
+  <a href="landing.html" class="context-item" style="text-decoration:none; color:inherit; display:block;">🎓 Student Plan &amp; Services</a>
   <div class="context-item" id="popoverThemeToggle">🌓 Toggle Dark/Light Theme</div>
   <div class="context-item" id="popoverTemplatesBtn">📚 Academic Templates</div>
   <div class="context-item" id="popoverShortcutsBtn">⌨️ Keyboard Shortcuts</div>

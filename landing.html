@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Latexleaf — The Collaborative LaTeX Studio for Researchers & Students</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/studio.css" />
+  <style>
+    /* Premium Modern Landing Page Styles */
+    :root {
+      --landing-bg: #0b0f19;
+      --landing-card: rgba(18, 26, 43, 0.85);
+      --landing-border: rgba(255, 255, 255, 0.08);
+      --landing-green: #10b981;
+      --landing-green-glow: rgba(16, 185, 129, 0.28);
+      --landing-blue: #3b82f6;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 50% -20%, #172554 0%, #0b0f19 65%);
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+      overflow-y: auto !important;
+      line-height: 1.6;
+    }
+
+    /* Landing Navbar */
+    .landing-nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(11, 15, 25, 0.8);
+      border-bottom: 1px solid var(--landing-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px;
+      height: 64px;
+    }
+
+    .landing-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: #fff;
+    }
+
+    .landing-logo-badge {
+      width: 34px;
+      height: 34px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+      box-shadow: 0 0 16px var(--landing-green-glow);
+    }
+
+    .landing-nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .landing-nav-links a {
+      color: #94a3b8;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+
+    .landing-nav-links a:hover {
+      color: #f8fafc;
+    }
+
+    .landing-nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn-landing-ghost {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--landing-border);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-decoration: none;
+    }
+
+    .btn-landing-ghost:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-landing-primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #ffffff;
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 14px var(--landing-green-glow);
+      transition: all 0.2s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-landing-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45);
+    }
+
+    /* Hero Section */
+    .hero-section {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 80px 24px 60px;
+      text-align: center;
+    }
+
+    .hero-badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #34d399;
+      padding: 6px 14px;
+      border-radius: 30px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 24px;
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.15);
+    }
+
+    .hero-title {
+      font-size: 54px;
+      line-height: 1.15;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin: 0 0 20px;
+      background: linear-gradient(180deg, #ffffff 40%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-subtitle {
+      font-size: 18px;
+      color: #94a3b8;
+      max-width: 760px;
+      margin: 0 auto 36px;
+      line-height: 1.6;
+    }
+
+    .hero-cta-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 50px;
+      flex-wrap: wrap;
+    }
+
+    .btn-hero-main {
+      padding: 14px 28px;
+      font-size: 15.5px;
+      border-radius: 10px;
+    }
+
+    /* Student Tier Highlight Banner */
+    .student-banner {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(59, 130, 246, 0.14));
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      border-radius: 16px;
+      padding: 24px 32px;
+      margin: 0 auto 60px;
+      max-width: 980px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      text-align: left;
+      backdrop-filter: blur(12px);
+    }
+
+    .student-banner-left {
+      flex: 1;
+    }
+
+    .student-tag {
+      color: #34d399;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 6px;
+    }
+
+    .student-banner-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0 0 6px;
+      color: #fff;
+    }
+
+    .student-banner-desc {
+      font-size: 13.5px;
+      color: #cbd5e1;
+      margin: 0;
+    }
+
+    /* Live Studio Mockup */
+    .studio-preview-frame {
+      max-width: 1100px;
+      margin: 0 auto 80px;
+      border-radius: 14px;
+      border: 1px solid var(--landing-border);
+      background: #0f172a;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(16, 185, 129, 0.12);
+      overflow: hidden;
+    }
+
+    .preview-browser-bar {
+      height: 38px;
+      background: #1e293b;
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 8px;
+      border-bottom: 1px solid var(--landing-border);
+    }
+
+    .browser-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .browser-dot.red { background: #ef4444; }
+    .browser-dot.yellow { background: #f59e0b; }
+    .browser-dot.green { background: #10b981; }
+
+    .browser-url-pill {
+      margin-left: 12px;
+      background: rgba(0, 0, 0, 0.25);
+      border-radius: 6px;
+      padding: 3px 14px;
+      font-size: 11.5px;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+    }
+
+    .preview-split-content {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      height: 380px;
+      background: #090d16;
+    }
+
+    .preview-code-pane {
+      padding: 20px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #e2e8f0;
+      line-height: 1.6;
+      border-right: 1px solid var(--landing-border);
+      text-align: left;
+      overflow: hidden;
+      background: #0f1422;
+    }
+
+    .preview-code-pane .kw { color: #38bdf8; font-weight: 600; }
+    .preview-code-pane .cmd { color: #f43f5e; font-weight: 600; }
+    .preview-code-pane .math { color: #34d399; }
+    .preview-code-pane .comm { color: #64748b; font-style: italic; }
+
+    .preview-pdf-pane {
+      padding: 24px;
+      background: #334155;
+      display: grid;
+      place-items: center;
+    }
+
+    .preview-paper-page {
+      background: #ffffff;
+      color: #000;
+      width: 82%;
+      height: 92%;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+      font-family: 'Times New Roman', serif;
+      font-size: 9px;
+      line-height: 1.35;
+      text-align: justify;
+      position: relative;
+    }
+
+    /* Services Grid */
+    .services-section {
+      max-width: 1180px;
+      margin: 0 auto 100px;
+      padding: 0 24px;
+      text-align: center;
+    }
+
+    .section-tag {
+      color: #10b981;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .section-heading {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 0 0 16px;
+      color: #fff;
+    }
+
+    .section-desc {
+      font-size: 16px;
+      color: #94a3b8;
+      max-width: 680px;
+      margin: 0 auto 48px;
+    }
+
+    .services-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+      text-align: left;
+    }
+
+    .service-card {
+      background: var(--landing-card);
+      border: 1px solid var(--landing-border);
+      border-radius: 14px;
+      padding: 28px;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(10px);
+    }
+
+    .service-card:hover {
+      border-color: rgba(16, 185, 129, 0.4);
+      transform: translateY(-3px);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .service-icon-box {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      margin-bottom: 18px;
+    }
+
+    .service-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #fff;
+      margin: 0 0 8px;
+    }
+
+    .service-text {
+      font-size: 13.5px;
+      color: #94a3b8;
+      line-height: 1.55;
+      margin: 0;
+    }
+
+    /* Auth Modal */
+    .auth-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(8px);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .auth-modal-overlay.open {
+      display: flex;
+    }
+
+    .auth-card {
+      background: #111827;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 440px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px var(--landing-green-glow);
+      overflow: hidden;
+      animation: modalSlideUp 0.25s var(--ease-flutter-emphasized);
+    }
+
+    @keyframes modalSlideUp {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .auth-tabs {
+      display: flex;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      background: #0d131f;
+    }
+
+    .auth-tab {
+      flex: 1;
+      padding: 14px;
+      text-align: center;
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .auth-tab.active {
+      color: #34d399;
+      border-bottom: 2px solid #10b981;
+      background: rgba(16, 185, 129, 0.05);
+    }
+
+    .auth-body {
+      padding: 24px;
+    }
+
+    .auth-form-group {
+      margin-bottom: 16px;
+    }
+
+    .auth-label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+
+    .auth-input {
+      width: 100%;
+      box-sizing: border-box;
+      height: 40px;
+      background: #1f2937;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 0 12px;
+      color: #fff;
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .auth-input:focus {
+      border-color: #10b981;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+    }
+
+    .student-detect-badge {
+      display: none;
+      margin-top: 8px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: #34d399;
+      font-weight: 600;
+    }
+
+    .student-detect-badge.active {
+      display: block;
+    }
+
+    .auth-btn-submit {
+      width: 100%;
+      height: 42px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      border: none;
+      border-radius: 8px;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 10px;
+      box-shadow: 0 4px 12px var(--landing-green-glow);
+      transition: all 0.2s;
+    }
+
+    .auth-btn-submit:hover {
+      box-shadow: 0 6px 18px rgba(16, 185, 129, 0.4);
+      transform: translateY(-1px);
+    }
+
+    .auth-footer-help {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    .auth-footer-help a {
+      color: #38bdf8;
+      text-decoration: none;
+    }
+
+    /* Footer */
+    .landing-footer {
+      border-top: 1px solid var(--landing-border);
+      padding: 40px 24px;
+      text-align: center;
+      color: #64748b;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navbar -->
+  <nav class="landing-nav">
+    <a href="landing.html" class="landing-brand">
+      <div class="landing-logo-badge">L</div>
+      <span style="font-size:18px; font-weight:800; letter-spacing:-0.02em;">Latexleaf</span>
+    </a>
+
+    <ul class="landing-nav-links">
+      <li><a href="#features">Features & Services</a></li>
+      <li><a href="#student-tier">Student Free Plan (.edu)</a></li>
+      <li><a href="#collaboration">Peer Collaboration</a></li>
+      <li><a href="index.html">Studio Direct</a></li>
+    </ul>
+
+    <div class="landing-nav-actions">
+      <button class="btn-landing-ghost" id="navLoginBtn">Log In</button>
+      <button class="btn-landing-primary" id="navSignupBtn">Sign Up Free</button>
+      <a href="index.html" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio 🚀</a>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="hero-section">
+    <div class="hero-badge-pill">
+      <span>🎓</span>
+      <span>100% Free & Unlimited Access for Students (.edu / .ac.* emails)</span>
+    </div>
+
+    <h1 class="hero-title">
+      The Next-Generation Collaborative<br />LaTeX Academic Studio
+    </h1>
+
+    <p class="hero-subtitle">
+      Write, compile, and publish scientific papers with instant in-browser vector PDF rendering, bidirectional SyncTeX v3.1, AI academic composition, and seamless Overleaf-compatible multi-author collaboration.
+    </p>
+
+    <div class="hero-cta-wrap">
+      <a href="index.html" class="btn-landing-primary btn-hero-main">
+        <span>🚀 Open Studio Instantly</span>
+      </a>
+      <button class="btn-landing-ghost btn-hero-main" id="heroSignupBtn">
+        <span>🎓 Register Student (.edu) Account</span>
+      </button>
+    </div>
+
+    <!-- Student Tier Spotlight Banner -->
+    <div class="student-banner" id="student-tier">
+      <div class="student-banner-left">
+        <div class="student-tag">Academic Privilege</div>
+        <h3 class="student-banner-title">Free Unlimited Tier for University Students</h3>
+        <p class="student-banner-desc">
+          Sign up with any university or institutional email (e.g. <code>.edu</code>, <code>.ac.uk</code>, <code>.edu.bd</code>) to automatically receive unlimited compilations, unlimited peer collaborators, and zero timeouts.
+        </p>
+      </div>
+      <button class="btn-landing-primary" id="studentClaimBtn" style="white-space:nowrap;">
+        <span>Claim Free Academic Tier</span>
+      </button>
+    </div>
+
+    <!-- Studio Mockup Preview Frame -->
+    <div class="studio-preview-frame">
+      <div class="preview-browser-bar">
+        <div class="browser-dot red"></div>
+        <div class="browser-dot yellow"></div>
+        <div class="browser-dot green"></div>
+        <div class="browser-url-pill">latexleaf.local / studio / Quantum-Error-Correction.tex</div>
+      </div>
+      <div class="preview-split-content">
+        <div class="preview-code-pane">
+          <span class="comm">% Surface Code Anisotropic Biased Noise Thresholds</span><br />
+          <span class="cmd">\documentclass</span>[aps,prl,twocolumn]{<span class="kw">revtex4-2</span>}<br />
+          <span class="cmd">\usepackage</span>{<span class="kw">amsmath</span>, <span class="kw">amssymb</span>}<br /><br />
+          <span class="cmd">\begin</span>{<span class="kw">document</span>}<br />
+          <span class="cmd">\title</span>{Fault-Tolerant Quantum Memory via Surface Codes}<br />
+          <span class="cmd">\author</span>{E. R. Thorne \and S. V. Chen}<br />
+          <span class="cmd">\maketitle</span><br /><br />
+          We formulate the perturbed Hamiltonian on lattice <span class="math">$\mathcal{S}$</span>:<br />
+          <span class="cmd">\begin</span>{<span class="kw">equation</span>}<br />
+          &nbsp;&nbsp;H = - J_e \sum A_s - J_m \sum B_p + \lambda \sum Z_j<br />
+          <span class="cmd">\end</span>{<span class="kw">equation</span>}
+        </div>
+        <div class="preview-pdf-pane">
+          <div class="preview-paper-page">
+            <div style="font-size:7px; font-weight:700; border-bottom:1px solid #000; padding-bottom:2px; margin-bottom:6px;">
+              PHYSICAL REVIEW LETTERS 132, 080401 (2024)
+            </div>
+            <div style="font-size:10px; font-weight:bold; margin-bottom:4px; text-align:center;">
+              Fault-Tolerant Quantum Memory via Surface Codes with Anisotropic Noise
+            </div>
+            <div style="font-size:7px; text-align:center; color:#444; margin-bottom:6px;">
+              E. R. Thorne, M. K. Al-Hassan, and S. V. Chen — Stanford University & Oxford
+            </div>
+            <div style="font-size:7.5px; border-left:2px solid #10b981; padding-left:4px; background:#f8fafc; margin-bottom:6px;">
+              <strong>Abstract.</strong> We demonstrate an architecture for fault-tolerant error correction reaching a stable threshold of $p_{\mathrm{th}} \approx 4.8\%$.
+            </div>
+            <div style="font-size:7px; column-count:2; column-gap:8px;">
+              Surface codes represent the leading candidate for physical realization due to their 2D nearest-neighbor coupling requirements. Under tailored gauge degrees of freedom, planar matching graphs determine the error syndrome.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Core Services Showcase Section -->
+  <section class="services-section" id="features">
+    <div class="section-tag">Powerful Capabilities</div>
+    <h2 class="section-heading">Everything You Need for Academic Excellence</h2>
+    <p class="section-desc">Designed from the ground up for scientific researchers, graduate students, and publishing academics.</p>
+
+    <div class="services-grid">
+      <!-- Feature 1 -->
+      <div class="service-card">
+        <div class="service-icon-box">⚡</div>
+        <h3 class="service-title">High-Fidelity TeX Live Engine</h3>
+        <p class="service-text">
+          Run compilation locally or via high-speed server pipeline. Supports standard <code>pdfLaTeX</code>, modern unicode <code>XeLaTeX</code>, and extensible <code>LuaLaTeX</code>.
+        </p>
+      </div>
+
+      <!-- Feature 2 -->
+      <div class="service-card">
+        <div class="service-icon-box">🎯</div>
+        <h3 class="service-title">Bidirectional SyncTeX v3.1</h3>
+        <p class="service-text">
+          Double click any rendered paragraph in the PDF to jump immediately to the source line in Monaco editor, or jump forward from code to PDF page.
+        </p>
+      </div>
+
+      <!-- Feature 3 -->
+      <div class="service-card">
+        <div class="service-icon-box">✨</div>
+        <h3 class="service-title">AI Academic Compositor</h3>
+        <p class="service-text">
+          AI-assisted academic tone rephrasing, LaTeX table synthesis, theorem formatting, and Monaco side-by-side diff review before applying changes.
+        </p>
+      </div>
+
+      <!-- Feature 4 -->
+      <div class="service-card" id="collaboration">
+        <div class="service-icon-box">👥</div>
+        <h3 class="service-title">Real-Time Peer Collaboration</h3>
+        <p class="service-text">
+          Co-author with advisors and research peers. See active member cursors, share private invite links, and assign Editor vs. Read-Only permissions.
+        </p>
+      </div>
+
+      <!-- Feature 5 -->
+      <div class="service-card">
+        <div class="service-icon-box">📦</div>
+        <h3 class="service-title">Overleaf Compatible Import & Export</h3>
+        <p class="service-text">
+          Export full source ZIPs or high-resolution PDFs with one click. Compatible with IEEE, ACM, Springer, arXiv, and BUBT thesis standards.
+        </p>
+      </div>
+
+      <!-- Feature 6 -->
+      <div class="service-card">
+        <div class="service-icon-box">🛡️</div>
+        <h3 class="service-title">Firebase Cloud & Offline Ready</h3>
+        <p class="service-text">
+          Seamless authentication and database sync powered by Firebase, with full offline persistence so you never lose an unsaved equation.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tabbed Login & Sign Up Modal -->
+  <div class="auth-modal-overlay" id="authModal">
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabLoginBtn">Sign In</button>
+        <button class="auth-tab" id="tabSignupBtn">Create Account</button>
+      </div>
+
+      <div class="auth-body">
+        <!-- Sign In Form -->
+        <form id="loginForm">
+          <div class="auth-form-group">
+            <label class="auth-label" for="loginEmail">Email Address</label>
+            <input type="email" class="auth-input" id="loginEmail" placeholder="you@university.edu" required />
+          </div>
+          <div class="auth-form-group">
+            <label class="auth-label" for="loginPassword">Password</label>
+            <input type="password" class="auth-input" id="loginPassword" placeholder="••••••••" required />
+          </div>
+          <button type="submit" class="auth-btn-submit" id="submitLoginBtn">Sign In to Studio</button>
+        </form>
+
+        <!-- Sign Up Form -->
+        <form id="signupForm" style="display:none;">
+          <div class="auth-form-group">
+            <label class="auth-label" for="signupName">Full Name</label>
+            <input type="text" class="auth-input" id="signupName" placeholder="Dr. Jane Doe" required />
+          </div>
+          <div class="auth-form-group">
+            <label class="auth-label" for="signupEmail">University / Institution Email</label>
+            <input type="email" class="auth-input" id="signupEmail" placeholder="student@university.edu" required />
+            <div class="student-detect-badge" id="studentDetectBadge">
+              🎉 Student / Academic Email Detected! Free Unlimited Pro Tier Unlocked!
+            </div>
+          </div>
+          <div class="auth-form-group">
+            <label class="auth-label" for="signupPassword">Password</label>
+            <input type="password" class="auth-input" id="signupPassword" placeholder="At least 6 characters" required />
+          </div>
+          <button type="submit" class="auth-btn-submit" id="submitSignupBtn">Claim Free Account & Open Studio</button>
+        </form>
+
+        <div class="auth-footer-help">
+          <p style="margin:8px 0 0;">
+            Just trying it out? <a href="index.html" style="font-weight:700; color:#10b981;">Open Studio as Guest &rarr;</a>
+          </p>
+          <p style="margin:4px 0 0; font-size:11px; color:#64748b;">
+            <a href="#" id="closeAuthModalBtn">Close window</a>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="landing-footer">
+    <div>Latexleaf &copy; 2026 — Built with Passion for Scientific Researchers & Academic Writers worldwide.</div>
+    <div style="margin-top:6px; font-size:12px; color:#475569;">
+      100% Free for University Students using educational emails (.edu, .ac.*). Firebase Auth ready.
+    </div>
+  </footer>
+
+  <!-- Landing Interaction Script -->
+  <script type="module">
+    import { AuthService } from './js/auth_service.js';
+
+    const auth = new AuthService();
+
+    const authModal = document.getElementById('authModal');
+    const tabLogin = document.getElementById('tabLoginBtn');
+    const tabSignup = document.getElementById('tabSignupBtn');
+    const loginForm = document.getElementById('loginForm');
+    const signupForm = document.getElementById('signupForm');
+    const signupEmail = document.getElementById('signupEmail');
+    const studentBadge = document.getElementById('studentDetectBadge');
+
+    function openModal(isSignup = false) {
+      authModal.classList.add('open');
+      if (isSignup) {
+        tabSignup.click();
+      } else {
+        tabLogin.click();
+      }
+    }
+
+    document.getElementById('navLoginBtn')?.addEventListener('click', () => openModal(false));
+    document.getElementById('navSignupBtn')?.addEventListener('click', () => openModal(true));
+    document.getElementById('heroSignupBtn')?.addEventListener('click', () => openModal(true));
+    document.getElementById('studentClaimBtn')?.addEventListener('click', () => openModal(true));
+    document.getElementById('closeAuthModalBtn')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      authModal.classList.remove('open');
+    });
+
+    authModal.addEventListener('click', (e) => {
+      if (e.target === authModal) authModal.classList.remove('open');
+    });
+
+    tabLogin.addEventListener('click', () => {
+      tabLogin.classList.add('active');
+      tabSignup.classList.remove('active');
+      loginForm.style.display = 'block';
+      signupForm.style.display = 'none';
+    });
+
+    tabSignup.addEventListener('click', () => {
+      tabSignup.classList.add('active');
+      tabLogin.classList.remove('active');
+      loginForm.style.display = 'none';
+      signupForm.style.display = 'block';
+    });
+
+    // Detect .edu or .ac. in signup email in real-time
+    signupEmail.addEventListener('input', () => {
+      const isEdu = auth.isStudentEmail(signupEmail.value);
+      studentBadge.classList.toggle('active', isEdu);
+    });
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value;
+      const pass = document.getElementById('loginPassword').value;
+      const res = await auth.login(email, pass);
+      if (res.success) {
+        window.location.href = 'index.html';
+      } else {
+        alert(res.message);
+      }
+    });
+
+    signupForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('signupName').value;
+      const email = document.getElementById('signupEmail').value;
+      const pass = document.getElementById('signupPassword').value;
+      const res = await auth.signup(name, email, pass);
+      if (res.success) {
+        window.location.href = 'index.html';
+      } else {
+        alert(res.message);
+      }
+    });
+  </script>
+</body>
+</html>
