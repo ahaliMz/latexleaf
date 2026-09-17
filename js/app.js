@@ -1226,107 +1226,49 @@ class LatexleafApp {
       }, 80);
     });
 
-    // Overleaf Logs Drawer tab switching
+    // Overleaf Logs Drawer Toggle & Tab switching
     const tabLogs = document.getElementById('tabLogsWarnings');
     const tabRaw = document.getElementById('tabRawTex');
-    const tabSync = document.getElementById('tabSynctexTrace');
-    const itemsContainer = document.getElementById('olLogItemsContainer');
+    const toggleLogsBtn = document.getElementById('toggleLogsBtn');
+    const closeLogsDrawerBtn = document.getElementById('closeLogsDrawerBtn');
+    const logsDrawer = document.getElementById('olLogsDrawer');
 
-    if (tabLogs && itemsContainer) {
-      tabLogs.addEventListener('click', () => {
-        [tabLogs, tabRaw, tabSync].forEach(t => t?.classList.remove('active'));
-        tabLogs.classList.add('active');
-        itemsContainer.innerHTML = `
-          <div class="ol-log-issue-card info" id="issue1Card">
-            <div class="ol-issue-icon-wrap info">
-              <span>ⓘ</span>
-            </div>
-            <div class="ol-issue-content">
-              <div class="ol-issue-header-line">
-                <span class="ol-issue-type-badge info">Typesetting Badness</span>
-                <span class="ol-issue-code-key">Underfull \\hbox (badness 10000)</span>
-                <span class="ol-issue-file-tag">sections/introduction.tex : 112–115</span>
-              </div>
-              <div class="ol-issue-msg">
-                Paragraph has excessive inter-word spacing; consider adding hyphenation or rephrasing.
-              </div>
-            </div>
-            <div class="ol-issue-actions">
-              <button class="ol-btn-jump primary" id="jumpLine112Btn">Jump to Line 112</button>
-            </div>
-          </div>
-          <div class="ol-log-issue-card warn" id="issue2Card">
-            <div class="ol-issue-icon-wrap warn">
-              <span>▲</span>
-            </div>
-            <div class="ol-issue-content">
-              <div class="ol-issue-header-line">
-                <span class="ol-issue-type-badge warn">Undefined Citation</span>
-                <span class="ol-issue-code-key">Kitaev2003unmatched</span>
-                <span class="ol-issue-file-tag">sections/thresholds.tex : 41</span>
-              </div>
-              <div class="ol-issue-msg">
-                Citation 'Kitaev2003unmatched' on page 4 undefined in input document.
-              </div>
-            </div>
-            <div class="ol-issue-actions">
-              <button class="ol-btn-jump secondary" id="resolveBibBtn">Resolve in .bib</button>
-              <button class="ol-btn-jump primary" id="jumpCodeBtn">Jump to Line 41</button>
-            </div>
-          </div>
-        `;
-        bindLogJumps();
-      });
-
-      tabRaw?.addEventListener('click', () => {
-        [tabLogs, tabRaw, tabSync].forEach(t => t?.classList.remove('active'));
-        tabRaw.classList.add('active');
-        const rawLog = (this.lastParsedLog && this.lastParsedLog.raw) ? this.lastParsedLog.raw :
-`This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2024)
-entering extended mode
-(./main.tex
-LaTeX2e <2023-11-01> pre-release.1
-Document Class: revtex4-2 2019/01/18 v4.2c
-(/usr/local/texlive/2024/texmf-dist/tex/latex/amsmath/amsmath.sty)
-(./sections/thresholds.tex
-Underfull \\hbox (badness 10000) in paragraph at lines 112--115
-LaTeX Warning: Citation 'Kitaev2003unmatched' on page 4 undefined on input line 41.
-Output written on main.pdf (4 pages, 218590 bytes).
-SyncTeX written on main.synctex.gz.)`;
-        itemsContainer.innerHTML = `
-          <pre style="font-family:var(--font-mono); font-size:11.5px; color:#24292f; background:#f8f9fa; padding:8px 10px; border-radius:4px; max-height:120px; overflow-y:auto; line-height:1.45; margin:0;">${rawLog}</pre>
-        `;
-      });
-
-      tabSync?.addEventListener('click', () => {
-        [tabLogs, tabRaw, tabSync].forEach(t => t?.classList.remove('active'));
-        tabSync.classList.add('active');
-        itemsContainer.innerHTML = `
-          <div style="font-family:var(--font-mono); font-size:11.5px; color:#57606a; padding:6px;">
-            <div><strong>SyncTeX v3.1 Trace:</strong></div>
-            <div style="margin-top:4px; color:#138a36;">✓ Input: sections/thresholds.tex: line 44 &rarr; Sheet 1 [x: 124.5, y: 382.1, page: 4]</div>
-            <div style="color:#57606a;">✓ Input: main.tex: line 18 &rarr; Title node [x: 300.0, y: 110.0, page: 4]</div>
-            <div style="color:#57606a;">✓ Input: eq:hamiltonian &rarr; Equation block [x: 140.0, y: 520.0, page: 4]</div>
-          </div>
-        `;
+    if (toggleLogsBtn && logsDrawer) {
+      toggleLogsBtn.addEventListener('click', () => {
+        const isCollapsed = logsDrawer.classList.contains('collapsed') || logsDrawer.style.display === 'none';
+        if (isCollapsed) {
+          logsDrawer.classList.remove('collapsed');
+          logsDrawer.style.display = 'flex';
+          this.renderDrawerTab('errors');
+        } else {
+          logsDrawer.classList.add('collapsed');
+          logsDrawer.style.display = 'none';
+        }
       });
     }
 
-    // Toggle minimize logs drawer
-    document.getElementById('minimizeLogsDrawer')?.addEventListener('click', () => {
-      if (itemsContainer) {
-        const isHidden = itemsContainer.style.display === 'none';
-        itemsContainer.style.display = isHidden ? 'flex' : 'none';
-        const minBtn = document.getElementById('minimizeLogsDrawer');
-        if (minBtn) minBtn.textContent = isHidden ? '▾' : '▴';
-      }
-    });
-    document.getElementById('toggleLogsDrawerExpand')?.addEventListener('click', () => {
-      const drawer = document.getElementById('olLogsDrawer');
-      if (drawer) {
-        drawer.style.height = drawer.style.height === '280px' ? '' : '280px';
-      }
-    });
+    if (closeLogsDrawerBtn && logsDrawer) {
+      closeLogsDrawerBtn.addEventListener('click', () => {
+        logsDrawer.classList.add('collapsed');
+        logsDrawer.style.display = 'none';
+      });
+    }
+
+    if (tabLogs) {
+      tabLogs.addEventListener('click', () => {
+        tabLogs.classList.add('active');
+        tabRaw?.classList.remove('active');
+        this.renderDrawerTab('errors');
+      });
+    }
+
+    if (tabRaw) {
+      tabRaw.addEventListener('click', () => {
+        tabRaw.classList.add('active');
+        tabLogs?.classList.remove('active');
+        this.renderDrawerTab('raw');
+      });
+    }
 
     // FileManager Listeners
     this.fileManager.on('onTreeChanged', () => {
@@ -1593,13 +1535,23 @@ SyncTeX written on main.synctex.gz.)`;
       this.editor.setMarkers(parsed.errors, parsed.warnings);
 
       // Update Badges & Timing
-      this.dom.errorBadge.textContent = `${parsed.errorCount} Errors`;
-      this.dom.warningBadge.textContent = `${parsed.warningCount} Warnings`;
+      const topBadge = document.getElementById('topLogsBadge');
+      if (topBadge) {
+        if (parsed.errorCount > 0) {
+          topBadge.textContent = parsed.errorCount;
+          topBadge.style.display = 'inline-flex';
+        } else {
+          topBadge.style.display = 'none';
+        }
+      }
+      if (this.dom.errorBadge) {
+        this.dom.errorBadge.textContent = `${parsed.errorCount} Errors`;
+      }
       if (this.dom.compileTimeBadge) {
         this.dom.compileTimeBadge.textContent = `${(duration / 1000).toFixed(2)}s`;
       }
 
-      // Update Sub-Header Compile Status Label
+      // Update Compile Status Label
       const engineName = (this.fileManager.project.engine || 'pdflatex') === 'pdflatex' ? 'pdfLaTeX' : (this.fileManager.project.engine === 'xelatex' ? 'XeLaTeX' : 'LuaLaTeX');
       const compileStatusLabel = document.getElementById('compileStatusLabel');
       if (compileStatusLabel) {
@@ -1613,12 +1565,18 @@ SyncTeX written on main.synctex.gz.)`;
       }
 
       if (parsed.errorCount > 0) {
-        this.dom.logDrawer.classList.remove('collapsed');
+        if (this.dom.logDrawer) {
+          this.dom.logDrawer.classList.remove('collapsed');
+          this.dom.logDrawer.style.display = 'flex';
+        }
         this.renderDrawerTab('errors');
         this.setStatus(`Compilation finished with ${parsed.errorCount} errors.`, false, true);
         if (!silent) this.showToast(`Compiled with ${parsed.errorCount} errors (${duration}ms)`, 'error');
       } else {
-        this.dom.logDrawer.classList.add('collapsed');
+        if (this.dom.logDrawer) {
+          this.dom.logDrawer.classList.add('collapsed');
+          this.dom.logDrawer.style.display = 'none';
+        }
         this.setStatus('Compilation successful. PDF up to date.', false);
         if (!silent) this.showToast(`Compiled in ${duration}ms (${this.pdfViewer.totalPages || 18} pages)`, 'success');
       }
@@ -1669,45 +1627,36 @@ SyncTeX written on main.synctex.gz.)`;
     contentEl.innerHTML = '';
 
     if (tabName === 'errors') {
-      if (this.lastParsedLog.errors.length === 0) {
-        contentEl.innerHTML = '<div style="padding:10px; color:var(--success);">✓ No LaTeX compilation errors.</div>';
+      if (!this.lastParsedLog || this.lastParsedLog.errors.length === 0) {
+        contentEl.innerHTML = '<div class="ol-log-empty-state"><span style="color:#10b981; font-weight:700; font-size:14px; margin-right:6px;">✓</span> No LaTeX compilation errors. Document is clean and PDF is up to date.</div>';
         return;
       }
       for (const err of this.lastParsedLog.errors) {
         const item = document.createElement('div');
-        item.className = 'error-item error';
+        item.className = 'ol-log-issue-card warn';
         item.innerHTML = `
-          <span class="error-line-badge">${err.file}:${err.line}</span>
-          <span>${this.escapeHtml(err.message)}</span>
+          <div class="ol-issue-icon-wrap warn"><span>⚠</span></div>
+          <div class="ol-issue-content">
+            <div class="ol-issue-header-line">
+              <span class="ol-issue-type-badge warn">Error</span>
+              <span class="ol-issue-file-tag">${err.file || 'main.tex'} : ${err.line || 1}</span>
+            </div>
+            <div class="ol-issue-msg">${this.escapeHtml(err.message)}</div>
+          </div>
+          <div class="ol-issue-actions">
+            <button class="ol-btn-jump primary">Jump to Line ${err.line || 1}</button>
+          </div>
         `;
-        item.addEventListener('click', () => {
-          this.fileManager.openTab(err.file);
-          setTimeout(() => this.editor.revealLine(err.line), 50);
-        });
-        contentEl.appendChild(item);
-      }
-    } else if (tabName === 'warnings') {
-      if (this.lastParsedLog.warnings.length === 0) {
-        contentEl.innerHTML = '<div style="padding:10px; color:var(--text-muted);">No warnings detected.</div>';
-        return;
-      }
-      for (const warn of this.lastParsedLog.warnings) {
-        const item = document.createElement('div');
-        item.className = 'error-item warning';
-        item.innerHTML = `
-          <span class="error-line-badge">${warn.file}:${warn.line}</span>
-          <span>${this.escapeHtml(warn.message)}</span>
-        `;
-        item.addEventListener('click', () => {
-          this.fileManager.openTab(warn.file);
-          setTimeout(() => this.editor.revealLine(warn.line), 50);
+        item.querySelector('button')?.addEventListener('click', () => {
+          if (err.file) this.fileManager.openTab(err.file);
+          if (err.line) setTimeout(() => this.editor.revealLine(err.line), 50);
         });
         contentEl.appendChild(item);
       }
     } else if (tabName === 'raw') {
-      const rawPre = document.createElement('div');
-      rawPre.className = 'raw-log-view';
-      rawPre.textContent = this.lastParsedLog.raw || 'No log data.';
+      const rawPre = document.createElement('pre');
+      rawPre.style.cssText = 'font-family:var(--font-mono); font-size:11.5px; color:#24292f; background:#f8f9fa; padding:10px 12px; border-radius:4px; max-height:160px; overflow-y:auto; line-height:1.45; margin:0;';
+      rawPre.textContent = (this.lastParsedLog && this.lastParsedLog.raw) ? this.lastParsedLog.raw : 'No raw compilation log output available.';
       contentEl.appendChild(rawPre);
     }
   }

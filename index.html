@@ -59,16 +59,21 @@
       <div class="ol-tab-indicator" id="olTabIndicator"></div>
       <button class="ol-nav-tab active" id="navTabEditor" data-tab="editor">Editor</button>
       <button class="ol-nav-tab" id="navTabHistory" data-tab="history">History</button>
-      <button class="ol-nav-tab" id="navTabReview" data-tab="review">Review</button>
-      <button class="ol-nav-tab" id="navTabGit" data-tab="git">Git & Sync</button>
     </div>
 
-    <!-- Right Controls & Master Recompile -->
-    <div class="topbar-right" style="gap:6px;">
-      <!-- Collaborators Presence Stack -->
-      <div class="ol-collab-avatars" title="Active Collaborators (2 Online)">
-        <div class="ol-avatar-circle av">AV</div>
-        <div class="ol-avatar-circle er">ER</div>
+    <!-- Right Controls: Layout Switcher, Master Recompile, Logs & Actions -->
+    <div class="topbar-right" style="gap:8px;">
+      <!-- Layout Cluster in Topbar -->
+      <div class="layout-icons-cluster" title="Switch layout">
+        <button class="layout-icon-btn" data-layout="editor" title="Editor Only">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+        </button>
+        <button class="layout-icon-btn active" data-layout="split" title="Split Screen">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+        </button>
+        <button class="layout-icon-btn" data-layout="pdf" title="PDF Only">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+        </button>
       </div>
 
       <!-- Master Recompile Split Button -->
@@ -81,68 +86,23 @@
         <button class="ol-recompile-caret" id="recompileCaret" title="Compiler Options">▾</button>
       </div>
 
-      <!-- Share & Submit Ghost Buttons -->
+      <!-- Logs Drawer Toggle Button -->
+      <button class="ol-logs-toggle-btn" id="toggleLogsBtn" title="View Compilation Logs & Output">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        <span>Logs</span>
+        <span class="ol-logs-badge-pill" id="topLogsBadge" style="display:none;">0</span>
+      </button>
+
+      <!-- Share Ghost Button -->
       <button class="ol-btn-ghost" id="shareBtn" title="Share project with collaborators">
         <span style="font-weight:700; font-size:14px; line-height:1;">+</span>
         <span>Share</span>
-      </button>
-
-      <button class="ol-btn-ghost" id="submitBtn" title="Submit manuscript to journal">
-        <span style="font-size:13px; line-height:1;">↑</span>
-        <span>Submit</span>
-      </button>
-
-      <!-- Notification Bell -->
-      <button class="ol-btn-icon" id="notificationsBtn" title="Notifications & Project Activity">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
       </button>
 
       <!-- User Profile Avatar Photo -->
       <img class="ol-user-profile-avatar" id="profileAvatarBtn" src="assets/avatar.jpg" alt="User Profile" title="Account Settings & Profile" />
     </div>
   </header>
-
-  <!-- 2. Overleaf Sub-Header Breadcrumb & Status Strip -->
-  <div class="sub-header-bar">
-    <div class="sub-header-left">
-      <div class="breadcrumbs-trail">
-        <span class="crumb-root">PRL-2024-0804</span>
-        <span class="crumb-sep">&gt;</span>
-        <span style="color:#57606a;">sections</span>
-        <span class="crumb-sep">&gt;</span>
-        <span class="crumb-file" id="activeBreadcrumbFile">
-          <span id="breadcrumbFileName">thresholds.tex</span>
-          <span class="green-status-dot"></span>
-        </span>
-      </div>
-
-      <div class="synctex-line-badge" id="synctexJumpBadge" title="Forward SyncTeX: Cursor aligned with PDF line 44">
-        <span style="color:#57606a; font-weight:700;">→</span>
-        <span>SyncTeX line 44</span>
-      </div>
-    </div>
-
-    <div class="sub-header-right">
-      <div class="compile-ok-indicator">
-        <span class="green-status-dot"></span>
-        <span id="compileStatusLabel">pdfLaTeX: OK (0.42s)</span>
-      </div>
-
-      <span class="engine-version-tag">SyncTeX v3.1</span>
-
-      <div class="layout-icons-cluster">
-        <button class="layout-icon-btn" data-layout="editor" title="Editor View Only">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
-        </button>
-        <button class="layout-icon-btn active" data-layout="split" title="Split Screen View">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
-        </button>
-        <button class="layout-icon-btn" data-layout="pdf" title="PDF Preview Only">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="15" y1="3" x2="15" y2="21"></line></svg>
-        </button>
-      </div>
-    </div>
-  </div>
 
   <!-- 3. Workspace (3 Panes) -->
   <main class="workspace" id="workspace">
@@ -208,15 +168,6 @@
         </div>
       </div>
 
-      <!-- Bottom Document Stats (Compact & Sleek) -->
-      <div class="doc-stats-compact" id="statsBtn" title="Click to view full document statistics">
-        <div class="doc-stats-compact-left">
-          <span style="font-size:12px;">📊</span>
-          <span class="doc-stat-pill"><strong id="statWords">1,428</strong> words</span>
-          <span class="doc-stat-sep">·</span>
-          <span class="doc-stat-pill"><strong id="statPages">4</strong> pages</span>
-        </div>
-        <span class="doc-stats-ver">v2.4.1</span>
       </div>
     </section>
 
@@ -229,12 +180,6 @@
       <div class="editor-top-bar">
         <div class="tabs-bar" id="tabsBar" style="display:flex; align-items:center; gap:4px;">
           <!-- Dynamically rendered tabs -->
-        </div>
-
-        <div class="editor-view-modes">
-          <button class="editor-mode-pill active" id="viewSourceBtn">&lt;&gt; Source</button>
-          <button class="editor-mode-pill" id="viewRichBtn">¶ Rich</button>
-          <button class="editor-mode-pill" id="viewSplitBtn">◫ Split</button>
         </div>
       </div>
 
@@ -277,12 +222,6 @@
 
         <div class="ol-tb-group" style="margin-left:auto; display:flex; align-items:center; gap:4px;">
           <button class="ol-tb-btn" id="formatCodeBtn" title="Format LaTeX Code (Shift+Alt+F)">⚡ Format</button>
-          <select class="ol-tb-dropdown" id="fontSizeDropdown" title="Editor Font Size">
-            <option value="12px">12px</option>
-            <option value="13px" selected>13px</option>
-            <option value="14px">14px</option>
-            <option value="16px">16px</option>
-          </select>
           <button class="ol-tb-btn ol-tb-ai-btn" id="visibleAiBtn" title="AI Compositor & Assistant (Ctrl+Space)" style="display:inline-flex; align-items:center; gap:5px; background:linear-gradient(135deg, rgba(99,102,241,0.15), rgba(168,85,247,0.15)); border:1px solid rgba(168,85,247,0.4); color:#7c3aed; font-weight:600; padding:0 10px; border-radius:4px; height:24px;">
             <span>✨</span>
             <span>AI Compositor</span>
@@ -292,20 +231,6 @@
 
       <!-- Monaco Editor Container -->
       <div class="monaco-container" id="monacoContainer" style="flex:1; min-height:0; position:relative;"></div>
-
-      <!-- Snippets Strip at Bottom of Editor -->
-      <div class="editor-snippets-strip">
-        <span class="snippets-label">SNIPPETS:</span>
-        <span class="snippet-chip" data-snip="\\">\</span>
-        <span class="snippet-chip" data-snip="{">{</span>
-        <span class="snippet-chip" data-snip="}">}</span>
-        <span class="snippet-chip" data-snip="$">$</span>
-        <span class="snippet-chip" data-snip="_">_</span>
-        <span class="snippet-chip" data-snip="^">^</span>
-        <span class="snippet-chip" data-snip="\\frac{}{} ">\frac{}{}</span>
-        <span class="snippet-chip" data-snip="\\sum ">\sum</span>
-        <span class="snippet-chip" data-snip="\\mathcal{}">\mathcal{}</span>
-      </div>
     </section>
 
     <!-- Draggable Gutter 2 -->
@@ -318,7 +243,7 @@
         <div class="pdf-toolbar-group">
           <button class="pdf-tool-btn" id="prevPageBtn" title="Previous Page">&lt;</button>
           <div class="pdf-page-indicator">
-            <input type="number" class="pdf-page-input" id="pdfPageInput" value="4" min="1" max="18" />
+            <input type="number" class="pdf-page-input" id="pdfPageInput" value="1" min="1" max="18" />
             <span id="pdfPageTotal" style="color:#57606a; font-size:11.5px;">/ 18</span>
           </div>
           <button class="pdf-tool-btn" id="nextPageBtn" title="Next Page">&gt;</button>
@@ -329,29 +254,22 @@
           <span id="zoomLevelDisplay" style="font-size:11.5px; font-weight:600; min-width:38px; text-align:center;">100%</span>
           <button class="pdf-tool-btn" id="zoomInBtn" title="Zoom In">+</button>
 
-          <button class="pdf-tool-btn" id="searchPdfBtn" title="Find in Document">🔍</button>
           <button class="pdf-tool-btn" id="fitWidthBtn" title="Fit to width">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg>
           </button>
         </div>
 
         <div class="pdf-toolbar-group">
-          <button class="pdf-tool-btn active" id="pdfSelectToolBtn" title="Text Selection Tool">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7 18 3-7 7-3L3 3z"></path></svg>
+          <button class="pdf-tool-btn direct-sync-btn active" id="directSyncBtn" title="Direct-Sync: Double-click text to jump to code">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>
+            <span>SyncTeX</span>
           </button>
-          <button class="pdf-tool-btn" id="pdfHandToolBtn" title="Hand Panning Tool (Drag to Pan)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"></path><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"></path><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"></path><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.83L7 15"></path></svg>
+          <button class="pdf-tool-btn" id="downloadPdfBtn" title="Download PDF Document">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           </button>
           <button class="pdf-tool-btn" id="pdfFullscreenBtn" title="Fullscreen PDF Preview">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
           </button>
-          <div class="topbar-divider" style="height:14px; margin:0 2px;"></div>
-          <button class="pdf-tool-btn direct-sync-btn active" id="directSyncBtn" title="Direct-Sync: Double-click text to jump to code">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>
-            <span>Direct-Sync</span>
-          </button>
-          <button class="pdf-tool-btn" id="downloadPdfBtn" title="Download PDF Manuscript">⬇</button>
-          <button class="pdf-tool-btn" id="printPdfBtn" title="Print Document">🖨</button>
         </div>
       </div>
 
@@ -473,86 +391,46 @@
         </article>
       </div>
 
-      <!-- Overleaf Bottom Logs & Warnings Drawer -->
-      <div class="ol-logs-drawer" id="olLogsDrawer">
+      <!-- Overleaf Collapsible Logs & Output Drawer (Hidden by default) -->
+      <div class="ol-logs-drawer collapsed" id="olLogsDrawer" style="display:none;">
         <div class="ol-logs-header">
           <div class="ol-logs-tabs">
             <button class="ol-log-tab active" id="tabLogsWarnings">
               <span style="color:#cf1322; font-size:12px;">⚠</span>
               <span>Logs & Warnings</span>
-              <span class="ol-badge-danger" id="errorCountBadge">2</span>
+              <span class="ol-badge-danger" id="errorCountBadge" style="display:none;">0</span>
             </button>
-            <button class="ol-log-tab" id="tabRawTex">Raw TeX Output</button>
-            <button class="ol-log-tab" id="tabSynctexTrace">SyncTeX Trace</button>
+            <button class="ol-log-tab" id="tabRawTex">Raw Output</button>
           </div>
           <div style="display:flex; align-items:center; gap:4px;">
-            <button class="ol-btn-icon" id="copyLogBtn" title="Copy compilation logs to clipboard">📋</button>
+            <button class="ol-btn-icon" id="copyLogBtn" title="Copy logs to clipboard">📋</button>
             <button class="ol-btn-icon" id="clearLogBtn" title="Clear logs">🗑</button>
-            <button class="ol-btn-icon" id="toggleLogsDrawerExpand" title="Expand / Collapse Drawer">◱</button>
-            <button class="ol-btn-icon" id="minimizeLogsDrawer" title="Minimize Drawer">▾</button>
+            <button class="ol-btn-icon" id="closeLogsDrawerBtn" title="Close Logs Panel">✕</button>
           </div>
         </div>
 
         <div class="ol-log-items-list" id="olLogItemsContainer">
-          <!-- Issue 1: Underfull \hbox -->
-          <div class="ol-log-issue-card info" id="issue1Card">
-            <div class="ol-issue-icon-wrap info">
-              <span>ⓘ</span>
-            </div>
-            <div class="ol-issue-content">
-              <div class="ol-issue-header-line">
-                <span class="ol-issue-type-badge info">Typesetting Badness</span>
-                <span class="ol-issue-code-key">Underfull \hbox (badness 10000)</span>
-                <span class="ol-issue-file-tag">sections/introduction.tex : 112–115</span>
-              </div>
-              <div class="ol-issue-msg">
-                Paragraph has excessive inter-word spacing; consider adding hyphenation or rephrasing.
-              </div>
-            </div>
-            <div class="ol-issue-actions">
-              <button class="ol-btn-jump primary" id="jumpLine112Btn">Jump to Line 112</button>
-            </div>
-          </div>
-
-          <!-- Issue 2: Citation Kitaev2003unmatched -->
-          <div class="ol-log-issue-card warn" id="issue2Card">
-            <div class="ol-issue-icon-wrap warn">
-              <span>▲</span>
-            </div>
-            <div class="ol-issue-content">
-              <div class="ol-issue-header-line">
-                <span class="ol-issue-type-badge warn">Undefined Citation</span>
-                <span class="ol-issue-code-key">Kitaev2003unmatched</span>
-                <span class="ol-issue-file-tag">sections/thresholds.tex : 41</span>
-              </div>
-              <div class="ol-issue-msg">
-                Citation 'Kitaev2003unmatched' on page 4 undefined in input document.
-              </div>
-            </div>
-            <div class="ol-issue-actions">
-              <button class="ol-btn-jump secondary" id="resolveBibBtn">Resolve in .bib</button>
-              <button class="ol-btn-jump primary" id="jumpCodeBtn">Jump to Line 41</button>
-            </div>
+          <div class="ol-log-empty-state" id="logEmptyState">
+            <span style="color:#10b981; font-size:14px; font-weight:700; margin-right:6px;">✓</span>
+            <span>No compilation errors. Document is clean and PDF is up to date.</span>
           </div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- 4. Very Bottom Status Bar -->
+  <!-- 4. Very Bottom Status Bar (Sleek, Minimalist) -->
   <footer class="status-strip-overleaf">
     <div class="status-left">
-      <span>SyncTeX</span>
-      <span class="status-synctex-on">ON</span>
-      <span style="color:#d0d7de;">|</span>
-      <span id="statusLine">Ln 44, Col 1</span>
-      <span style="color:#d0d7de;">|</span>
-      <span id="wordCount">1,428 words</span>
-      <span style="color:#d0d7de;">|</span>
+      <span id="statusLine">Ln 1, Col 1</span>
+      <span class="status-sep">·</span>
+      <span id="statsBtn" style="cursor:pointer;" title="Click for document statistics"><strong id="wordCount">1,428</strong> words</span>
+      <span class="status-sep">·</span>
       <span id="statusMessage" style="color:#57606a;">Ready</span>
     </div>
-    <div style="display:flex; align-items:center; gap:8px;">
-      <div style="color:#57606a; font-weight:500;" id="statusLiveEngine">TeX Live 2024</div>
+    <div class="status-right" style="display:flex; align-items:center; gap:8px;">
+      <span id="compileStatusLabel" style="color:#1a7f37; font-weight:500;">pdfLaTeX: OK</span>
+      <span class="status-sep">·</span>
       <div style="color:#138a36; font-weight:600;" id="statusEngineMode"><span id="activeEngineBadge">pdfLaTeX</span></div>
     </div>
   </footer>
