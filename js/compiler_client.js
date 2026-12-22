@@ -30,7 +30,7 @@ export class CompilerClient {
             name: project.name,
             files: project.files,
             engine: project.engine || 'pdflatex',
-            mainFile: 'main.tex'
+            mainFile: project.mainFile || 'main.tex'
           })
         });
 

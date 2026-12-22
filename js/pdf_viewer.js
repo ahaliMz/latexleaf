@@ -10,6 +10,8 @@ export class PDFViewer {
     this.totalPages = 1;
     this.pagesRendered = new Map(); // pageNum -> { container, canvas }
     this.currentPdfData = null;
+    this.isHandMode = false;
+    this.isFullscreen = false;
 
     this.onReverseJump = options.onReverseJump || (() => {});
     this.onPageChange = options.onPageChange || (() => {});
@@ -256,9 +258,9 @@ export class PDFViewer {
   }
 
   toggleFullscreen(paneEl) {
-    if (paneEl) {
-      paneEl.classList.toggle('fullscreen-mode');
-    }
+    if (!paneEl) return false;
+    this.isFullscreen = paneEl.classList.toggle('fullscreen-mode');
+    return this.isFullscreen;
   }
 
   zoomIn() {
@@ -367,26 +369,51 @@ export class PDFViewer {
   }
 
   searchText(query) {
+    // Clear any prior search highlights
+    this.viewport.querySelectorAll('.pdf-search-match').forEach(el => {
+      el.classList.remove('pdf-search-match');
+      el.style.outline = '';
+      el.style.backgroundColor = '';
+    });
+
     if (!query || !query.trim()) return 0;
     const q = query.trim().toLowerCase();
-    const sheet = this.viewport.querySelector('.prl-paper-sheet');
     let matchCount = 0;
+    let firstMatch = null;
 
+    // 1. Search inside rendered PDF.js text layers
+    const textSpans = this.viewport.querySelectorAll('.pdf-text-layer span');
+    if (textSpans.length > 0) {
+      for (const span of textSpans) {
+        if ((span.textContent || '').toLowerCase().includes(q)) {
+          matchCount++;
+          span.classList.add('pdf-search-match');
+          span.style.backgroundColor = 'rgba(250, 204, 21, 0.45)';
+          span.style.outline = '1px solid #ca8a04';
+          if (!firstMatch) firstMatch = span;
+        }
+      }
+      if (firstMatch) {
+        firstMatch.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return matchCount;
+    }
+
+    // 2. Fallback: Search in HTML sheet preview if present
+    const sheet = this.viewport.querySelector('.prl-paper-sheet');
     if (sheet) {
-      // Search in HTML sheet preview
       const elements = sheet.querySelectorAll('p, h1, div.prl-authors, div.prl-affiliations, div.prl-equation');
       for (const el of elements) {
         if (el.textContent.toLowerCase().includes(q)) {
           matchCount++;
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('pdf-search-match');
           el.style.outline = '2px solid #2563eb';
           el.style.backgroundColor = 'rgba(37, 99, 235, 0.1)';
-          setTimeout(() => {
-            el.style.outline = '';
-            el.style.backgroundColor = '';
-          }, 2500);
-          break; // jump to first match
+          if (!firstMatch) firstMatch = el;
         }
+      }
+      if (firstMatch) {
+        firstMatch.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }
     return matchCount;

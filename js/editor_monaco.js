@@ -413,143 +413,16 @@ export class MonacoEditorManager {
     }
 
     this.editor.setModel(model);
-    this.renderOverleafPRLDecorations();
-    if (path.includes('thresholds.tex')) {
-      setTimeout(() => {
-        if (this.editor) {
-          this.editor.revealLineInCenter(44);
-        }
-      }, 80);
-    }
     this.editor.focus();
   }
 
-  renderOverleafPRLDecorations() {
-    if (!this.monaco || !this.editor) return;
-
-    if (this.currentPath && this.currentPath.includes('thresholds.tex')) {
-      const model = this.editor.getModel();
-      if (!model) return;
-      const totalLines = model.getLineCount();
-
-      let citeLine = 41;
-      let synctexLine = 44;
-      let eqLine = 55;
-
-      for (let i = 1; i <= totalLines; i++) {
-        const lineContent = model.getLineContent(i);
-        if (lineContent.includes('Kitaev2003unmatched') || lineContent.includes('Under biased Pauli')) {
-          citeLine = i;
-        }
-        if (lineContent.includes('Aliferis2006quantum') || lineContent.includes('modified stabilizer formalism')) {
-          synctexLine = i;
-        }
-        if (lineContent.includes('\\mathcal{H} =') || lineContent.includes('hamiltonian')) {
-          eqLine = i;
-        }
-      }
-
-      this.overleafDecorations = this.editor.deltaDecorations(this.overleafDecorations || [], [
-        // 1. Line 41 Error Marker
-        {
-          range: new this.monaco.Range(citeLine, 1, citeLine, 1),
-          options: {
-            isWholeLine: false,
-            glyphMarginClassName: 'ol-glyph-error-dot',
-            linesDecorationsClassName: 'ol-line-number-error'
-          }
-        },
-        // 2. Line 44 SyncTeX Bidirectional Jump Indicator
-        {
-          range: new this.monaco.Range(synctexLine, 1, synctexLine, 1),
-          options: {
-            isWholeLine: true,
-            className: 'ol-synctex-line-row',
-            glyphMarginClassName: 'ol-glyph-synctex-arrows',
-            linesDecorationsClassName: 'ol-line-number-synctex'
-          }
-        },
-        // 3. Collaborator Selection (Dr. Elena V.) over equation
-        {
-          range: new this.monaco.Range(eqLine, 1, eqLine, 80),
-          options: {
-            className: 'collab-selection-highlight'
-          }
-        }
-      ]);
-
-      // Add or update inline view zone for Line citation error callout card
-      this.editor.changeViewZones((changeAccessor) => {
-        if (this.errorZoneId) {
-          changeAccessor.removeZone(this.errorZoneId);
-          this.errorZoneId = null;
-        }
-
-        const domNode = document.createElement('div');
-        domNode.className = 'inline-warning-callout';
-        domNode.innerHTML = `
-          <div class="inline-warn-badge">⚠</div>
-          <div style="flex:1; overflow:hidden; text-overflow:ellipsis;"><strong>Line ${citeLine}:</strong> Unresolved citation key <code>Kitaev2003unmatched</code></div>
-          <button class="ol-btn-jump" id="jumpToBibFromCallout" style="background:#fff; border:1px solid #ffa39e; color:#cf1322; font-weight:600; padding:2px 8px; border-radius:3px; cursor:pointer; font-size:11px; white-space:nowrap;">Resolve in .bib</button>
-          <button id="dismissCalloutBtn" style="background:transparent; border:none; color:#cf1322; cursor:pointer; font-size:13px; margin-left:6px; line-height:1;" title="Dismiss callout">✕</button>
-        `;
-        domNode.querySelector('#jumpToBibFromCallout')?.addEventListener('click', () => {
-          window.dispatchEvent(new CustomEvent('latexleaf-resolve-bib'));
-        });
-        domNode.querySelector('#dismissCalloutBtn')?.addEventListener('click', () => {
-          this.editor.changeViewZones((ca) => {
-            if (this.errorZoneId) {
-              ca.removeZone(this.errorZoneId);
-              this.errorZoneId = null;
-            }
-          });
-        });
-
-        // Exact height in px with placement directly at citeLine to prevent line collisions
-        this.errorZoneId = changeAccessor.addZone({
-          afterLineNumber: citeLine,
-          heightInPx: 38,
-          domNode: domNode
-        });
-      });
-
-      // Add or update live collaborator widget (Dr. Elena V.)
-      if (!this.collabWidget) {
-        const container = document.createElement('div');
-        container.className = 'collab-presence-container';
-        container.innerHTML = `
-          <div class="collab-presence-pill">
-            <span style="color:#b7ebc6; font-size:9px;">●</span> Dr. Elena V.
-          </div>
-          <div class="collab-presence-cursor"></div>
-        `;
-        this.collabWidget = {
-          getId: () => 'collab.elena.v',
-          getDomNode: () => container,
-          getPosition: () => ({
-            position: { lineNumber: eqLine, column: 1 },
-            preference: [this.monaco.editor.ContentWidgetPositionPreference.EXACT]
-          })
-        };
-        this.editor.addContentWidget(this.collabWidget);
-      } else {
-        this.editor.layoutContentWidget(this.collabWidget);
-      }
-    } else {
-      if (this.overleafDecorations) {
-        this.overleafDecorations = this.editor.deltaDecorations(this.overleafDecorations, []);
-      }
-      if (this.errorZoneId) {
-        this.editor.changeViewZones((changeAccessor) => {
-          changeAccessor.removeZone(this.errorZoneId);
-          this.errorZoneId = null;
-        });
-      }
-      if (this.collabWidget) {
-        this.editor.removeContentWidget(this.collabWidget);
-        this.collabWidget = null;
+  clearModels() {
+    for (const model of this.models.values()) {
+      if (model && !model.isDisposed()) {
+        model.dispose();
       }
     }
+    this.models.clear();
   }
 
   closeFile(path) {

@@ -1,72 +1,74 @@
 // Latexleaf Standalone Compiler Server & SyncTeX Parser
-// Zero external dependencies - runs directly with Node.js built-in modules!
+// Zero external dependencies - runs directly with Node.js built-in modules.
 
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { exec, execSync } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import zlib from 'zlib';
 
 const PORT = process.env.PORT || 4000;
+const ALLOWED_ENGINES = new Set(['pdflatex', 'xelatex', 'lualatex']);
 
-// Check if LaTeX engine is installed
-function checkTexEngine() {
+function detectEngine(engine = 'pdflatex') {
+  if (!ALLOWED_ENGINES.has(engine)) return null;
   try {
-    const cmd = process.platform === 'win32' ? 'where pdflatex' : 'which pdflatex';
-    const out = execSync(cmd, { stdio: 'pipe', encoding: 'utf-8' });
-    return out.trim().split('\n')[0].trim();
-  } catch (e) {
+    const cmd = process.platform === 'win32' ? 'where' : 'which';
+    const out = execFileSync(cmd, [engine], { stdio: 'pipe', encoding: 'utf-8' });
+    return out.trim().split('\n')[0].trim() || null;
+  } catch {
     return null;
   }
 }
 
-const texPath = checkTexEngine();
-console.log(`[Latexleaf Server] Detected TeX Engine: ${texPath || 'Not installed in PATH (Running in Fallback Mode)'}`);
+const defaultTexPath = detectEngine('pdflatex');
+console.log(`[Latexleaf Server] Detected TeX Engine: ${defaultTexPath || 'Not installed in PATH (Fallback Mode)'}`);
 
-// Helper: Parse .synctex or .synctex.gz into JSON coordinate blocks
-function parseSyncTexFile(synctexGzPath) {
+function resolveInsideDir(baseDir, unsafePath) {
+  const cleanRel = String(unsafePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, cleanRel);
+  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path.sep)) {
+    throw new Error(`Invalid file path: ${unsafePath}`);
+  }
+  return resolvedTarget;
+}
+
+function parseSyncTexFile(synctexPath) {
   const blocks = [];
   try {
-    let content = '';
-    if (synctexGzPath.endsWith('.gz')) {
-      const buf = fs.readFileSync(synctexGzPath);
-      content = zlib.gunzipSync(buf).toString('utf-8');
-    } else {
-      content = fs.readFileSync(synctexGzPath, 'utf-8');
-    }
+    const content = synctexPath.endsWith('.gz')
+      ? zlib.gunzipSync(fs.readFileSync(synctexPath)).toString('utf-8')
+      : fs.readFileSync(synctexPath, 'utf-8');
 
     const lines = content.split('\n');
     let curPage = 1;
-    let curFile = 'main.tex';
     const tagToFile = {};
 
     for (const line of lines) {
-      // Input files mapping: Input:1:./main.tex
       const inputMatch = line.match(/^Input:(\d+):(.*)/);
       if (inputMatch) {
         tagToFile[inputMatch[1]] = path.basename(inputMatch[2]);
         continue;
       }
 
-      // Page change: {1
       const pageMatch = line.match(/^{(\d+)/);
       if (pageMatch) {
         curPage = parseInt(pageMatch[1], 10);
         continue;
       }
 
-      // SyncTeX node record: x<tag>,<line>:<x>,<y>
       const nodeMatch = line.match(/^[xvk](\d+),(\d+):(-?\d+),(-?\d+)/);
       if (nodeMatch) {
         const fileTag = nodeMatch[1];
         const lineNum = parseInt(nodeMatch[2], 10);
-        const x = parseInt(nodeMatch[3], 10) / 65536; // convert from sp (scaled points) to bp/pt
+        const x = parseInt(nodeMatch[3], 10) / 65536;
         const y = parseInt(nodeMatch[4], 10) / 65536;
 
         blocks.push({
           page: curPage,
-          file: tagToFile[fileTag] || curFile,
+          file: tagToFile[fileTag] || 'main.tex',
           line: lineNum,
           x: Math.max(0, x),
           y: Math.max(0, y),
@@ -82,7 +84,6 @@ function parseSyncTexFile(synctexGzPath) {
 }
 
 const server = http.createServer((req, res) => {
-  // CORS Headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -93,71 +94,86 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Health check
   if (req.method === 'GET' && req.url === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
       status: 'ok',
-      hasTexLive: !!texPath,
-      texPath: texPath,
+      hasTexLive: !!defaultTexPath,
+      texPath: defaultTexPath,
       platform: process.platform
     }));
     return;
   }
 
-  // Compile endpoint
   if (req.method === 'POST' && req.url === '/api/compile') {
     let body = '';
-    req.on('data', chunk => { body += chunk; });
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > 20 * 1024 * 1024) {
+        req.destroy();
+      }
+    });
     req.on('end', () => {
       try {
-        const data = JSON.parse(body);
-        const { files, engine = 'pdflatex', mainFile = 'main.tex' } = data;
+        const data = JSON.parse(body || '{}');
+        const files = data.files && typeof data.files === 'object' ? data.files : {};
+        const engine = ALLOWED_ENGINES.has(data.engine) ? data.engine : 'pdflatex';
+        const mainFile = String(data.mainFile || 'main.tex').replace(/\\/g, '/').replace(/^\/+/, '');
+        const enginePath = engine === 'pdflatex' ? defaultTexPath : detectEngine(engine);
 
-        if (!texPath) {
-          // No local TeX Live installed -> notify client to use in-browser high-fidelity generator
+        if (!enginePath) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             success: false,
-            message: 'No TeX Live found on server. Using in-browser high-fidelity fallback.',
+            message: `TeX engine "${engine}" not found on server. Using in-browser fallback.`,
             fallback: true
           }));
           return;
         }
 
-        // Create isolated temp workspace
         const jobId = 'job_' + Date.now();
         const tmpDir = path.join(os.tmpdir(), 'latexleaf', jobId);
         fs.mkdirSync(tmpDir, { recursive: true });
 
-        // Write all project files to temp workspace
         for (const [filePath, content] of Object.entries(files)) {
-          const fullPath = path.join(tmpDir, filePath);
+          if (typeof content !== 'string') continue;
+          const fullPath = resolveInsideDir(tmpDir, filePath);
           fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-          fs.writeFileSync(fullPath, content, 'utf-8');
+          if (content.startsWith('data:') && content.includes(';base64,')) {
+            const b64 = content.split(';base64,')[1];
+            fs.writeFileSync(fullPath, Buffer.from(b64, 'base64'));
+          } else {
+            fs.writeFileSync(fullPath, content, 'utf-8');
+          }
         }
 
-        // Run TeX Live command
-        const compileCmd = `${engine} -synctex=1 -interaction=nonstopmode -halt-on-error "${mainFile}"`;
-        console.log(`[Latexleaf Server] Running: ${compileCmd} in ${tmpDir}`);
+        const safeMainPath = resolveInsideDir(tmpDir, mainFile);
+        const mainRel = path.relative(tmpDir, safeMainPath);
+        const baseName = path.basename(mainRel, path.extname(mainRel));
+        const mainDir = path.dirname(safeMainPath);
 
-        exec(compileCmd, { cwd: tmpDir, timeout: 30000 }, (error, stdout, stderr) => {
-          const logPath = path.join(tmpDir, 'main.log');
-          const pdfPath = path.join(tmpDir, 'main.pdf');
-          const synctexGzPath = path.join(tmpDir, 'main.synctex.gz');
+        const args = ['-synctex=1', '-interaction=nonstopmode', '-halt-on-error', path.basename(mainRel)];
+        execFile(engine, args, { cwd: mainDir, timeout: 30000 }, (error, stdout, stderr) => {
+          const logPath = path.join(mainDir, `${baseName}.log`);
+          const pdfPath = path.join(mainDir, `${baseName}.pdf`);
+          const synctexGzPath = path.join(mainDir, `${baseName}.synctex.gz`);
+          const synctexPlainPath = path.join(mainDir, `${baseName}.synctex`);
 
-          const logContent = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf-8') : stdout + '\n' + stderr;
+          const logContent = fs.existsSync(logPath)
+            ? fs.readFileSync(logPath, 'utf-8')
+            : `${stdout || ''}\n${stderr || ''}`.trim();
           const pdfExists = fs.existsSync(pdfPath);
 
           let synctexBlocks = [];
           if (fs.existsSync(synctexGzPath)) {
             synctexBlocks = parseSyncTexFile(synctexGzPath);
+          } else if (fs.existsSync(synctexPlainPath)) {
+            synctexBlocks = parseSyncTexFile(synctexPlainPath);
           }
 
-          let pdfBase64 = null;
-          if (pdfExists) {
-            pdfBase64 = 'data:application/pdf;base64,' + fs.readFileSync(pdfPath).toString('base64');
-          }
+          const pdfBase64 = pdfExists
+            ? 'data:application/pdf;base64,' + fs.readFileSync(pdfPath).toString('base64')
+            : null;
 
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
@@ -167,14 +183,12 @@ const server = http.createServer((req, res) => {
             synctex: { blocks: synctexBlocks }
           }));
 
-          // Clean up temp workspace in background
           setTimeout(() => {
-            try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+            try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
           }, 60000);
         });
-
       } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ success: false, error: err.message }));
       }
     });
@@ -186,7 +200,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`=======================================================`);
-  console.log(`  Latexleaf Compiler Server active at http://localhost:${PORT}`);
-  console.log(`=======================================================`);
+  console.log(`Latexleaf Compiler Server active at http://localhost:${PORT}`);
 });

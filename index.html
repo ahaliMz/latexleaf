@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Latexleaf — Overleaf-Grade LaTeX Studio</title>
-  
+  <title>Latexleaf — Collaborative LaTeX Academic Studio</title>
+
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  
+
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/studio.css" />
 
@@ -25,46 +25,55 @@
 <body>
 
 <div id="app">
-  <!-- 1. Overleaf Master Top Bar -->
+  <!-- 1. Master Top Bar -->
   <header class="topbar overleaf-topbar">
     <!-- Brand & Project Meta Cluster -->
     <div class="topbar-left">
-      <button class="ol-menu-btn" id="projectMenuBtn" title="Project Menu: Download, Engine & Settings">
+      <button class="ol-menu-btn" id="projectMenuBtn" title="Project Menu: Download, Submit & Settings">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
         <span>Menu</span>
       </button>
 
-      <button class="brand-logo" id="logoBtn" title="Latexleaf - Overleaf Grade LaTeX Studio" style="padding:0; margin:0; display:flex; align-items:center; gap:8px;">
-        <span class="ol-logo-icon">A</span>
+      <button class="brand-logo" id="logoBtn" title="Latexleaf Studio">
+        <span class="ol-logo-icon" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path>
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
+          </svg>
+        </span>
+        <span class="ol-brand-wordmark">Latexleaf</span>
       </button>
 
-      <div class="ol-project-dropdown" id="projectTitleWrap" title="Click to rename document project">
-        <input type="text" class="project-title-input" id="projectTitle" value="Quantum-Error-Correction-v2.tex" aria-label="Project title" style="width:235px; background:transparent; border:none; padding:0; height:24px; font-weight:500; font-size:13px; color:#f3f5f7;" />
-        <span style="font-size:10px; color:#9aa3b2; margin-left:2px;">▾</span>
+      <div class="ol-project-dropdown" id="projectTitleWrap" title="Rename project or click caret for templates">
+        <input type="text" class="project-title-input" id="projectTitle" value="Quantum-Error-Correction-v2.tex" aria-label="Project title" />
+        <span class="ol-title-caret">▾</span>
       </div>
 
-      <span class="ol-branch-pill" title="Current Git branch">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
+      <span class="ol-branch-pill" title="Active Workspace">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
         <span>main</span>
       </span>
 
-      <span class="ol-save-status" title="All changes saved to cloud storage">
+      <span class="ol-save-status" id="saveStatusPill" title="Saved locally">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
         <span>Saved</span>
       </span>
     </div>
 
     <!-- Center Navigation Tabs -->
-    <div class="ol-nav-tabs" id="mainNavTabs">
+    <nav class="ol-nav-tabs" id="mainNavTabs" aria-label="Workspace views">
       <div class="ol-tab-indicator" id="olTabIndicator"></div>
       <button class="ol-nav-tab active" id="navTabEditor" data-tab="editor">Editor</button>
       <button class="ol-nav-tab" id="navTabHistory" data-tab="history">History</button>
-      <a href="landing.html" class="ol-nav-tab" style="text-decoration:none; display:inline-flex; align-items:center; gap:5px; color:#cbd5e1;" title="View Landing Page, Services & Student .edu Free Tier">🎓 Services &amp; .edu</a>
-    </div>
+      <button class="ol-nav-tab" id="navTabReview" data-tab="review">Review</button>
+      <a href="landing.html" class="ol-nav-tab ol-nav-link" title="Services & Student .edu Free Tier">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+        <span>.edu Tier</span>
+      </a>
+    </nav>
 
-    <!-- Right Controls: Layout Switcher, Collaborators, Master Recompile, Logs & Actions -->
-    <div class="topbar-right" style="gap:8px;">
-      <!-- Layout Cluster in Topbar -->
+    <!-- Right Controls -->
+    <div class="topbar-right">
       <div class="layout-icons-cluster" title="Switch layout">
         <button class="layout-icon-btn" data-layout="editor" title="Editor Only">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
@@ -77,18 +86,26 @@
         </button>
       </div>
 
+      <button class="ol-btn-icon" id="templatesBtn" title="Academic Templates Library">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+      </button>
+
+      <button class="ol-btn-icon" id="themeToggleBtn" title="Toggle Dark / Light Theme (Ctrl+D)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+      </button>
+
       <!-- Active Collaborators Avatars Presence -->
-      <div class="ol-collab-avatars" id="collabAvatarsBtn" title="Active Collaborators (2 Online - Sarah Chen, Alex Thorne)">
-        <div class="ol-avatar-circle av" title="Sarah Chen (Online in main.tex)">SC</div>
-        <div class="ol-avatar-circle er" title="Alex Thorne (Reviewing PDF)">AT</div>
+      <div class="ol-collab-avatars" id="collabAvatarsBtn" title="Active Collaborators">
+        <div class="ol-avatar-circle av" title="S. V. Chen">SC</div>
+        <div class="ol-avatar-circle er" title="E. R. Thorne">ET</div>
       </div>
 
       <!-- Master Recompile Split Button -->
       <div class="ol-recompile-split" id="recompileBtnWrap">
         <button class="ol-recompile-main" id="recompileBtn" title="Recompile LaTeX Document (Ctrl+Enter)">
-          <span id="recompileIcon" style="font-size:10px;">▶</span>
+          <span id="recompileIcon" class="ol-recompile-icon">▶</span>
           <span id="recompileLabel">Recompile</span>
-          <span class="compile-badge" id="compileTimeBadge" style="display:none;">0.42s</span>
+          <span class="compile-badge" id="compileTimeBadge" style="display:none;">0.00s</span>
         </button>
         <button class="ol-recompile-caret" id="recompileCaret" title="Compiler Options">▾</button>
       </div>
@@ -102,7 +119,7 @@
 
       <!-- Share Ghost Button -->
       <button class="ol-btn-ghost" id="shareBtn" title="Share project with collaborators">
-        <span style="font-weight:700; font-size:14px; line-height:1;">+</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
         <span>Share</span>
       </button>
 
@@ -111,10 +128,10 @@
     </div>
   </header>
 
-  <!-- 3. Workspace (3 Panes) -->
+  <!-- 2. Workspace (3 Panes) -->
   <main class="workspace" id="workspace">
     <!-- Pane 1: File Tree & Project Structure -->
-    <section class="pane-files overleaf-pane-files" id="paneFiles" style="width: 240px;">
+    <section class="pane-files overleaf-pane-files" id="paneFiles">
       <!-- Sidebar View Switcher (Files vs Outline) -->
       <div class="sidebar-tab-switcher">
         <button class="sidebar-tab-btn active" id="sidebarTabFiles" title="Files & Assets">
@@ -128,15 +145,14 @@
       </div>
 
       <!-- Container 1: Files Manager View -->
-      <div class="sidebar-view-pane" id="sidebarFilesView" style="display:flex; flex-direction:column; flex:1; min-height:0;">
-        <!-- Sleek Overleaf Project Header & File Actions -->
+      <div class="sidebar-view-pane" id="sidebarFilesView">
         <div class="tree-top-controls">
-          <div class="tree-project-title" title="Quantum-Error-Correction">
-            <span class="project-folder-icon">📁</span>
-            <span class="project-name-text">Quantum-Error-Correction</span>
+          <div class="tree-project-title" title="Active Project">
+            <svg class="project-folder-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <span class="project-name-text" id="sidebarProjectName">Quantum-Error-Correction</span>
           </div>
           <div class="tree-top-actions">
-            <button class="tree-action-btn" id="newFileBtn" title="New LaTeX File (N)">
+            <button class="tree-action-btn" id="newFileBtn" title="New LaTeX File">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
             </button>
             <button class="tree-action-btn" id="newFolderBtn" title="New Folder">
@@ -155,26 +171,22 @@
         <!-- Quick Search Filter Bar -->
         <div class="tree-search-bar">
           <svg class="search-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="text" id="filterFilesInput" placeholder="Filter files (Cmd+P)..." autocomplete="off" />
+          <input type="text" id="filterFilesInput" placeholder="Filter files..." autocomplete="off" />
         </div>
 
         <!-- Virtual Filesystem Tree List -->
-        <ul class="file-tree file-tree-container" id="fileTreeList" style="flex:1; overflow-y:auto; list-style:none; padding:4px 6px;">
-          <!-- Dynamically rendered file tree with clean icons -->
-        </ul>
+        <ul class="file-tree file-tree-container" id="fileTreeList"></ul>
       </div>
 
       <!-- Container 2: Document Outline Navigator View -->
-      <div class="sidebar-view-pane" id="sidebarOutlineView" style="display:none; flex-direction:column; flex:1; min-height:0;">
+      <div class="sidebar-view-pane" id="sidebarOutlineView" style="display:none;">
         <div class="tree-top-controls">
-          <span style="font-weight:700; font-size:11px; color:#57606a; letter-spacing:0.04em;">DOCUMENT OUTLINE</span>
-          <button class="tree-action-btn" id="refreshOutlineBtn" title="Refresh outline">🔄</button>
+          <span class="outline-pane-title">DOCUMENT OUTLINE</span>
+          <button class="tree-action-btn" id="refreshOutlineBtn" title="Refresh outline">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+          </button>
         </div>
-        <div class="outline-list-container" id="outlineList" style="flex:1; overflow-y:auto; padding:6px 8px;">
-          <!-- Dynamically populated outline items -->
-        </div>
-      </div>
-
+        <div class="outline-list-container" id="outlineList"></div>
       </div>
     </section>
 
@@ -182,34 +194,32 @@
     <div class="gutter" id="gutter1" title="Drag to resize file tree"></div>
 
     <!-- Pane 2: Monaco Editor with Overleaf Tooling -->
-    <section class="pane-editor" id="paneEditor" style="display: flex; flex-direction: column;">
+    <section class="pane-editor" id="paneEditor">
       <!-- Editor Top Bar & Tab Controls -->
       <div class="editor-top-bar">
-        <div class="tabs-bar" id="tabsBar" style="display:flex; align-items:center; gap:4px;">
-          <!-- Dynamically rendered tabs -->
-        </div>
+        <div class="tabs-bar" id="tabsBar"></div>
       </div>
 
-      <!-- Overleaf Rich LaTeX Formatting Toolbar -->
+      <!-- Rich LaTeX Formatting Toolbar -->
       <div class="overleaf-toolbar" id="editorQuickBar">
         <div class="ol-tb-group">
-          <button class="ol-tb-btn" data-qb="bold" title="Bold: \textbf{...} (Ctrl+B)"><strong>B</strong></button>
-          <button class="ol-tb-btn" data-qb="italic" title="Italic: \textit{...} (Ctrl+I)"><em>I</em></button>
+          <button class="ol-tb-btn" data-qb="bold" title="Bold: \textbf{...}"><strong>B</strong></button>
+          <button class="ol-tb-btn" data-qb="italic" title="Italic: \textit{...}"><em>I</em></button>
           <button class="ol-tb-btn" data-qb="underline" title="Underline: \underline{...}"><u>U</u></button>
-          <button class="ol-tb-btn" data-qb="code" title="Code / Typewriter: \texttt{...}"><code>&lt;/&gt;</code></button>
+          <button class="ol-tb-btn" data-qb="code" title="Typewriter: \texttt{...}"><code>&lt;/&gt;</code></button>
         </div>
 
-        <div class="topbar-divider" style="height:14px; margin:0 4px;"></div>
+        <div class="topbar-divider ol-tb-sep"></div>
 
         <div class="ol-tb-group">
           <button class="ol-tb-btn" data-qb="math" title="Inline Math: $...$">$</button>
           <button class="ol-tb-btn" data-qb="equation" title="Equation Environment: \begin{equation}">$$</button>
           <button class="ol-tb-btn" id="symbolsToggleBtn" title="Greek & Math Symbols Palette">
-            <strong>Σ</strong> <span style="font-size:10px; color:#57606a; margin-left:3px;">Symbols ▾</span>
+            <strong>Σ</strong> <span class="ol-tb-sub">Symbols ▾</span>
           </button>
         </div>
 
-        <div class="topbar-divider" style="height:14px; margin:0 4px;"></div>
+        <div class="topbar-divider ol-tb-sep"></div>
 
         <div class="ol-tb-group">
           <select class="ol-tb-dropdown" id="sectionDropdown" title="Insert Section">
@@ -225,40 +235,41 @@
           <button class="ol-tb-btn" data-qb="table" title="Insert Table Environment">\table</button>
         </div>
 
-        <div class="topbar-divider" style="height:14px; margin:0 4px;"></div>
-
-        <div class="ol-tb-group" style="margin-left:auto; display:flex; align-items:center; gap:4px;">
-          <button class="ol-tb-btn" id="formatCodeBtn" title="Format LaTeX Code (Shift+Alt+F)">⚡ Format</button>
-          <button class="ol-tb-btn ol-tb-ai-btn" id="visibleAiBtn" title="AI Compositor & Assistant (Ctrl+Space)" style="display:inline-flex; align-items:center; gap:5px; background:linear-gradient(135deg, rgba(99,102,241,0.15), rgba(168,85,247,0.15)); border:1px solid rgba(168,85,247,0.4); color:#7c3aed; font-weight:600; padding:0 10px; border-radius:4px; height:24px;">
-            <span>✨</span>
+        <div class="ol-tb-group ol-tb-right">
+          <button class="ol-tb-btn" id="formatCodeBtn" title="Format LaTeX Code (Shift+Alt+F)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+            <span>Format</span>
+          </button>
+          <button class="ol-tb-btn ol-tb-ai-btn" id="visibleAiBtn" title="AI Compositor & Humanizer">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg>
             <span>AI Compositor</span>
           </button>
         </div>
       </div>
 
       <!-- Monaco Editor Container -->
-      <div class="monaco-container" id="monacoContainer" style="flex:1; min-height:0; position:relative;"></div>
+      <div class="monaco-container" id="monacoContainer"></div>
     </section>
 
     <!-- Draggable Gutter 2 -->
     <div class="gutter" id="gutter2" title="Drag to resize editor and PDF"></div>
 
-    <!-- Pane 3: PDF Preview with PRL Layout & Bottom Logs Drawer -->
-    <section class="pane-pdf" id="panePdf" style="display: flex; flex-direction: column;">
+    <!-- Pane 3: PDF Preview & Bottom Logs Drawer -->
+    <section class="pane-pdf" id="panePdf">
       <!-- PDF Controls Toolbar -->
       <div class="pdf-toolbar" id="pdfToolbar">
         <div class="pdf-toolbar-group">
           <button class="pdf-tool-btn" id="prevPageBtn" title="Previous Page">&lt;</button>
           <div class="pdf-page-indicator">
-            <input type="number" class="pdf-page-input" id="pdfPageInput" value="1" min="1" max="18" />
-            <span id="pdfPageTotal" style="color:#57606a; font-size:11.5px;">/ 18</span>
+            <input type="number" class="pdf-page-input" id="pdfPageInput" value="1" min="1" max="1" aria-label="Current page" />
+            <span id="pdfPageTotal" class="pdf-page-total">/ 1</span>
           </div>
           <button class="pdf-tool-btn" id="nextPageBtn" title="Next Page">&gt;</button>
 
-          <div class="topbar-divider" style="height:14px; margin:0 4px;"></div>
+          <div class="topbar-divider ol-tb-sep"></div>
 
           <button class="pdf-tool-btn" id="zoomOutBtn" title="Zoom Out">−</button>
-          <span id="zoomLevelDisplay" style="font-size:11.5px; font-weight:600; min-width:38px; text-align:center;">100%</span>
+          <span id="zoomLevelDisplay" class="pdf-zoom-display" title="Click to reset zoom to 100%">125%</span>
           <button class="pdf-tool-btn" id="zoomInBtn" title="Zoom In">+</button>
 
           <button class="pdf-tool-btn" id="fitWidthBtn" title="Fit to width">
@@ -267,9 +278,15 @@
         </div>
 
         <div class="pdf-toolbar-group">
-          <button class="pdf-tool-btn direct-sync-btn active" id="directSyncBtn" title="Direct-Sync: Double-click text to jump to code">
+          <button class="pdf-tool-btn" id="searchPdfBtn" title="Find in PDF">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          </button>
+          <button class="pdf-tool-btn direct-sync-btn active" id="directSyncBtn" title="SyncTeX Jump: Editor line to PDF (Ctrl+J)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>
             <span>SyncTeX</span>
+          </button>
+          <button class="pdf-tool-btn" id="printPdfBtn" title="Print PDF">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
           </button>
           <button class="pdf-tool-btn" id="downloadPdfBtn" title="Download PDF Document">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -280,145 +297,44 @@
         </div>
       </div>
 
-      <!-- In-Document PDF Search Floating Bar -->
-      <div class="pdf-search-bar" id="pdfSearchBar" style="display:none; background:#ffffff; border-bottom:1px solid #d0d7de; padding:4px 10px; display:flex; align-items:center; gap:8px; box-shadow:0 2px 6px rgba(0,0,0,0.06); z-index:10;">
-        <span style="font-size:12px;">🔍</span>
-        <input type="text" id="pdfSearchInput" placeholder="Find text in document..." style="flex:1; height:24px; padding:0 6px; font-size:12px; border:1px solid #d0d7de; border-radius:3px; outline:none;" />
-        <span id="pdfSearchCount" style="font-size:11px; color:#57606a;">0 found</span>
-        <button class="icon-btn" id="pdfSearchCloseBtn" title="Close Search" style="font-size:11px; padding:2px 6px;">✕</button>
+      <!-- In-Document PDF Search Floating Bar (hidden by default) -->
+      <div class="pdf-search-bar" id="pdfSearchBar" style="display:none;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="text" id="pdfSearchInput" placeholder="Find text in compiled PDF..." />
+        <span id="pdfSearchCount" class="pdf-search-count">0 found</span>
+        <button class="icon-btn" id="pdfSearchCloseBtn" title="Close Search">✕</button>
       </div>
 
       <!-- PDF Canvas Viewport -->
-      <div class="pdf-viewport prl-paper-viewport" id="pdfViewport" style="flex:1; min-height:0; overflow-y:auto;">
-        <!-- Physical Review Letters Authentic Manuscript Sheet -->
-        <article class="prl-paper-sheet" id="prlPaperSheet">
-          <!-- Running Header -->
-          <div class="prl-running-head">
-            <span>PHYSICAL REVIEW LETTERS <strong>132</strong>, 080401 (2024)</span>
-            <span>Published 23 February 2024</span>
-          </div>
-
-          <!-- Paper Title -->
-          <h1 class="prl-title">Fault-Tolerant Quantum Memory via<br />Surface Codes with Anisotropic Noise</h1>
-
-          <!-- Authors -->
-          <div class="prl-authors">
-            E. R. Thorne,<sup>1</sup> M. K. Al-Hassan,<sup>2</sup> and S. V. Chen<sup>1,*</sup>
-          </div>
-
-          <!-- Affiliations -->
-          <div class="prl-affiliations">
-            <sup>1</sup><em>Department of Applied Physics, Stanford University, Stanford, California 94305, USA</em><br />
-            <sup>2</sup><em>Department of Physics and Astronomy, University of Oxford, Oxford OX1 3PU, United Kingdom</em>
-          </div>
-
-          <!-- Abstract with SyncTeX Highlight Glow -->
-          <div class="prl-abstract-box" id="prlAbstractBox">
-            <p style="margin:0;">
-              <strong>Abstract.</strong> We demonstrate an architecture for fault-tolerant quantum error correction under biased noise regimes where dephasing dominates over bit-flip transitions. By engineering an asymmetric square-octagon lattice Hamiltonian, we elevate the effective fault threshold beyond the standard asymptotic limit of 1.09%, reaching a stable operating regime of $p_{\mathrm{th}} \approx 4.8\%$. Scaled decoders with minimum-weight matching maintain linear sub-threshold suppression with code distance $d$.
-            </p>
-          </div>
-
-          <!-- Two-Column Body Content -->
-          <div class="prl-two-columns">
-            <!-- Left Column -->
-            <div class="prl-column">
-              <p class="no-indent">
-                Quantum computing systems face fundamental decoherence barriers arising from stochastic interactions with the solid-state environment. Surface codes represent the leading candidate for physical realization due to their 2D nearest-neighbor coupling requirements.
-              </p>
-              <p>
-                When Pauli noise exhibits strong polarization, isotropic syndrome graph constructions become suboptimal. We define the perturbed stabilizer Hamiltonian on $\mathcal{S}$:
-              </p>
-
-              <!-- Hamiltonian Equation (1) -->
-              <div class="prl-equation">
-                <em>H</em> = &minus; <em>J<sub>e</sub></em> &sum; <em>A<sub>s</sub></em> &minus; <em>J<sub>m</sub></em> &sum; <em>B<sub>p</sub></em> + &lambda; &sum; <em>Z<sub>j</sub></em>
-                <span class="prl-eq-num">(1)</span>
-              </div>
-
-              <p>
-                where the star operators $A_s = \prod_{i \in \partial s} X_i$ enforce spatial parity constraints. Under tailored gauge degrees of freedom, the non-commuting boundary terms map onto a planar matching graph whose minimum cuts determine the macro error syndrome.
-              </p>
-            </div>
-
-            <!-- Right Column with SVG Vector Plot -->
-            <div class="prl-column">
-              <!-- Threshold Curves Chart Figure -->
-              <div class="prl-chart-figure">
-                <svg class="prl-chart-svg" viewBox="0 0 300 200" xmlns="http://www.w3.org/2000/svg">
-                  <!-- Chart Background & Grids -->
-                  <rect width="300" height="200" fill="#ffffff" />
-                  <text x="150" y="16" font-family="-apple-system, sans-serif" font-size="9" font-weight="700" text-anchor="middle" fill="#24292f">LOGICAL ERROR RATE ($P_L$)</text>
-                  <text x="260" y="32" font-family="sans-serif" font-size="7.5" fill="#57606a">100</text>
-
-                  <!-- Axes -->
-                  <line x1="45" y1="25" x2="45" y2="165" stroke="#333333" stroke-width="1.2" />
-                  <line x1="45" y1="165" x2="280" y2="165" stroke="#333333" stroke-width="1.2" />
-
-                  <!-- Gridlines -->
-                  <line x1="45" y1="60" x2="280" y2="60" stroke="#eeeeee" stroke-width="0.8" />
-                  <line x1="45" y1="95" x2="280" y2="95" stroke="#eeeeee" stroke-width="0.8" />
-                  <line x1="45" y1="130" x2="280" y2="130" stroke="#eeeeee" stroke-width="0.8" />
-
-                  <!-- Y-Axis Labels -->
-                  <text x="40" y="63" font-family="sans-serif" font-size="7" text-anchor="end" fill="#555">10⁻¹</text>
-                  <text x="40" y="98" font-family="sans-serif" font-size="7" text-anchor="end" fill="#555">10⁻²</text>
-                  <text x="40" y="133" font-family="sans-serif" font-size="7" text-anchor="end" fill="#555">10⁻³</text>
-                  <text x="40" y="165" font-family="sans-serif" font-size="7" text-anchor="end" fill="#555">10⁻⁴</text>
-
-                  <!-- X-Axis Labels -->
-                  <text x="75" y="176" font-family="sans-serif" font-size="7.5" text-anchor="middle" fill="#555">p = 0.5%</text>
-                  <text x="165" y="176" font-family="sans-serif" font-size="7.5" text-anchor="middle" fill="#333" font-weight="700">Physical Error p</text>
-                  <text x="250" y="176" font-family="sans-serif" font-size="7.5" text-anchor="middle" fill="#555">8.0%</text>
-
-                  <!-- Sigmoidal Crossing Curves -->
-                  <!-- d=3 (Orange/Brown) -->
-                  <path d="M 50 148 Q 110 142 165 110 T 275 60" fill="none" stroke="#b45309" stroke-width="1.8" />
-
-                  <!-- d=5 (Green) -->
-                  <path d="M 50 156 Q 120 150 165 110 T 275 42" fill="none" stroke="#15803d" stroke-width="1.8" />
-
-                  <!-- d=7 (Blue) -->
-                  <path d="M 50 162 Q 130 158 165 110 T 275 28" fill="none" stroke="#1d4ed8" stroke-width="1.8" />
-
-                  <!-- Threshold Crossing Target Point -->
-                  <circle cx="165" cy="110" r="4.5" fill="#ef4444" fill-opacity="0.3" />
-                  <circle cx="165" cy="110" r="2.5" fill="#dc2626" />
-                  <line x1="165" y1="25" x2="165" y2="165" stroke="#dc2626" stroke-width="0.8" stroke-dasharray="2,2" />
-                  <text x="172" y="105" font-family="sans-serif" font-size="7" fill="#dc2626" font-weight="700">p_th ≈ 4.8%</text>
-                </svg>
-
-                <!-- Caption -->
-                <p class="prl-caption">
-                  <strong>FIG. 3.</strong> Threshold curves showing crossing at $p_{\mathrm{th}} \approx 0.0488$ for code distances $d=3,5,7$ with anisotropic noise parameter $\eta = 1008$.
-                </p>
-              </div>
-            </div>
-          </div>
-        </article>
+      <div class="pdf-viewport prl-paper-viewport" id="pdfViewport">
+        <div class="pdf-loading-placeholder">Compiling initial PDF preview...</div>
       </div>
 
-      <!-- Overleaf Collapsible Logs & Output Drawer (Hidden by default) -->
+      <!-- Collapsible Logs & Output Drawer -->
       <div class="ol-logs-drawer collapsed" id="olLogsDrawer" style="display:none;">
         <div class="ol-logs-header">
           <div class="ol-logs-tabs">
             <button class="ol-log-tab active" id="tabLogsWarnings">
-              <span style="color:#cf1322; font-size:12px;">⚠</span>
+              <span class="ol-log-tab-icon">⚠</span>
               <span>Logs & Warnings</span>
               <span class="ol-badge-danger" id="errorCountBadge" style="display:none;">0</span>
             </button>
             <button class="ol-log-tab" id="tabRawTex">Raw Output</button>
           </div>
-          <div style="display:flex; align-items:center; gap:4px;">
-            <button class="ol-btn-icon" id="copyLogBtn" title="Copy logs to clipboard">📋</button>
-            <button class="ol-btn-icon" id="clearLogBtn" title="Clear logs">🗑</button>
+          <div class="ol-logs-actions">
+            <button class="ol-btn-icon" id="copyLogBtn" title="Copy logs to clipboard">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            </button>
+            <button class="ol-btn-icon" id="clearLogBtn" title="Clear logs">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            </button>
             <button class="ol-btn-icon" id="closeLogsDrawerBtn" title="Close Logs Panel">✕</button>
           </div>
         </div>
 
         <div class="ol-log-items-list" id="olLogItemsContainer">
           <div class="ol-log-empty-state" id="logEmptyState">
-            <span style="color:#10b981; font-size:14px; font-weight:700; margin-right:6px;">✓</span>
+            <span class="ol-log-clean-check">✓</span>
             <span>No compilation errors. Document is clean and PDF is up to date.</span>
           </div>
         </div>
@@ -426,44 +342,50 @@
     </section>
   </main>
 
-  <!-- 4. Very Bottom Status Bar (Sleek, Minimalist) -->
+  <!-- 3. Bottom Status Bar -->
   <footer class="status-strip-overleaf">
     <div class="status-left">
+      <span class="status-indicator" aria-hidden="true"></span>
       <span id="statusLine">Ln 1, Col 1</span>
       <span class="status-sep">·</span>
-      <span id="statsBtn" style="cursor:pointer;" title="Click for document statistics"><strong id="wordCount">1,428</strong> words</span>
+      <span id="statsBtn" class="status-stats-trigger" title="Click for document statistics"><strong id="wordCount">0 words</strong></span>
       <span class="status-sep">·</span>
-      <span id="statusMessage" style="color:#57606a;">Ready</span>
+      <span id="statusMessage" class="status-msg-text">Ready</span>
     </div>
-    <div class="status-right" style="display:flex; align-items:center; gap:8px;">
-      <span id="compileStatusLabel" style="color:#1a7f37; font-weight:500;">pdfLaTeX: OK</span>
+    <div class="status-right">
+      <span id="compileStatusLabel" class="compile-status-ok">pdfLaTeX: Ready</span>
       <span class="status-sep">·</span>
-      <div style="color:#138a36; font-weight:600;" id="statusEngineMode"><span id="activeEngineBadge">pdfLaTeX</span></div>
+      <div class="status-engine-pill" id="statusEngineMode"><span id="activeEngineBadge">pdfLaTeX</span></div>
     </div>
   </footer>
 </div>
 
-<!-- Left Slide-Out Project Menu Drawer (Overleaf Style) -->
+<!-- Left Slide-Out Project Menu Drawer -->
 <div class="menu-drawer-backdrop" id="menuDrawerBackdrop" style="display:none;"></div>
 <aside class="project-menu-drawer" id="projectMenuDrawer">
   <div class="project-menu-header">
-    <div style="display:flex; align-items:center; gap:8px;">
-      <span class="ol-logo-icon" style="width:22px; height:22px; font-size:12px;">A</span>
-      <span style="font-weight:700; font-size:14px; color:#24292f;">Project Menu</span>
+    <div class="project-menu-brand">
+      <span class="ol-logo-icon" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path>
+          <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
+        </svg>
+      </span>
+      <span class="project-menu-title">Project Menu</span>
     </div>
     <button class="icon-btn" id="closeMenuDrawerBtn" title="Close menu">✕</button>
   </div>
 
   <div class="project-menu-body">
-    <!-- Download Section -->
+    <!-- Download & Export Section -->
     <div class="menu-section">
-      <div class="menu-section-title">DOWNLOAD</div>
+      <div class="menu-section-title">DOWNLOAD & EXPORT</div>
       <div class="menu-download-grid">
         <button class="menu-download-card" id="menuDownloadPdfBtn" title="Download compiled PDF">
           <span class="menu-dl-icon">📄</span>
           <div>
             <div class="menu-dl-label">PDF Document</div>
-            <div class="menu-dl-sub">High-res printable PDF</div>
+            <div class="menu-dl-sub">Compiled PDF</div>
           </div>
         </button>
         <button class="menu-download-card" id="menuDownloadZipBtn" title="Download Source ZIP">
@@ -474,12 +396,19 @@
           </div>
         </button>
       </div>
+      <button class="menu-download-card menu-submit-card" id="menuSubmitPackageBtn" title="Export arXiv, IEEE, or BUBT Thesis Packages">
+        <span class="menu-dl-icon">🎓</span>
+        <div>
+          <div class="menu-dl-label">Submit & Camera-Ready Packages</div>
+          <div class="menu-dl-sub">arXiv Bundle, IEEE Pre-flight, BUBT Archive</div>
+        </div>
+      </button>
     </div>
 
-    <!-- Compiler Settings -->
+    <!-- Compiler & Editor Settings -->
     <div class="menu-section">
       <div class="menu-section-title">SETTINGS</div>
-      
+
       <div class="menu-form-row">
         <label class="menu-form-label" for="drawerCompilerSelect">Compiler</label>
         <select class="form-select menu-select" id="drawerCompilerSelect">
@@ -507,17 +436,8 @@
       <div class="menu-form-row">
         <label class="menu-form-label" for="drawerThemeSelect">Editor Theme</label>
         <select class="form-select menu-select" id="drawerThemeSelect">
-          <option value="light" selected>Overleaf Light</option>
-          <option value="dark">Monokai Dark</option>
-        </select>
-      </div>
-
-      <div class="menu-form-row">
-        <label class="menu-form-label" for="drawerKeybindingsSelect">Keybindings</label>
-        <select class="form-select menu-select" id="drawerKeybindingsSelect">
-          <option value="default" selected>Default (VS Code)</option>
-          <option value="vim">Vim</option>
-          <option value="emacs">Emacs</option>
+          <option value="light" selected>Latexleaf Light</option>
+          <option value="dark">Obsidian Dark</option>
         </select>
       </div>
 
@@ -531,15 +451,15 @@
       </div>
     </div>
 
-    <!-- Quick Stats -->
+    <!-- Live Document Metrics -->
     <div class="menu-section">
       <div class="menu-section-title">DOCUMENT METRICS</div>
       <div class="menu-metrics-box">
-        <div class="metric-row"><span>Words:</span><strong id="menuMetricWords">1,428</strong></div>
-        <div class="metric-row"><span>Characters:</span><strong>8,940</strong></div>
-        <div class="metric-row"><span>Sections:</span><strong id="menuMetricSections">4</strong></div>
-        <div class="metric-row"><span>Figures & Tables:</span><strong>3</strong></div>
-        <div class="metric-row"><span>Citations:</span><strong>14</strong></div>
+        <div class="metric-row"><span>Words:</span><strong id="menuMetricWords">0</strong></div>
+        <div class="metric-row"><span>Characters:</span><strong id="menuMetricChars">0</strong></div>
+        <div class="metric-row"><span>Sections:</span><strong id="menuMetricSections">0</strong></div>
+        <div class="metric-row"><span>Files:</span><strong id="menuMetricFiles">0</strong></div>
+        <div class="metric-row"><span>Citations (.bib):</span><strong id="menuMetricCites">0</strong></div>
       </div>
     </div>
   </div>
@@ -557,7 +477,7 @@
     </button>
   </div>
   <div class="modal-body">
-    <p style="color:var(--text-muted); font-size:12px; margin-bottom:14px; line-height:1.5;">
+    <p class="ai-drawer-intro">
       Select a passage in the Monaco editor, then choose an action below. Changes will open in a <strong>Side-by-Side Monaco Diff Viewer</strong> for your review.
     </p>
 
@@ -610,7 +530,7 @@
   <div class="modal-dialog diff-modal-dialog">
     <div class="modal-header">
       <span class="modal-title">Review AI Changes (Monaco Side-by-Side Diff)</span>
-      <span style="font-size:12px; color:var(--text-muted);">Left: Original Source | Right: AI Proposed Revision</span>
+      <span class="modal-subtitle-muted">Left: Original Source | Right: Proposed Revision</span>
     </div>
     <div class="modal-body" style="padding:0; flex:1;">
       <div class="diff-container" id="diffContainer"></div>
@@ -641,8 +561,15 @@
       </button>
     </div>
     <div class="modal-body">
-      <div style="display:flex; flex-direction:column; gap:10px;">
-        <!-- IEEE Conference -->
+      <div class="modal-stack">
+        <div class="ai-preset-card" data-template-key="quantum_prl">
+          <div class="ai-card-icon" id="tmplPrlIcon"></div>
+          <div>
+            <strong>Physical Review Letters (PRL / APS)<span class="template-badge">PRL / APS</span></strong>
+            <p>Two-column APS revtex4-2 paper layout with modular sections, Hamiltonian equations, and BibTeX references.</p>
+          </div>
+        </div>
+
         <div class="ai-preset-card" data-template-key="ieee_conference">
           <div class="ai-card-icon" id="tmplIeeeConfIcon"></div>
           <div>
@@ -651,7 +578,6 @@
           </div>
         </div>
 
-        <!-- IEEE Transactions -->
         <div class="ai-preset-card" data-template-key="ieee_transactions">
           <div class="ai-card-icon" id="tmplIeeeTransIcon"></div>
           <div>
@@ -660,7 +586,6 @@
           </div>
         </div>
 
-        <!-- IEEE Letters -->
         <div class="ai-preset-card" data-template-key="ieee_letters">
           <div class="ai-card-icon" id="tmplIeeeLettersIcon"></div>
           <div>
@@ -669,7 +594,6 @@
           </div>
         </div>
 
-        <!-- BUBT Thesis -->
         <div class="ai-preset-card" data-template-key="bubt_thesis">
           <div class="ai-card-icon" id="tmplBubtIcon"></div>
           <div>
@@ -678,7 +602,6 @@
           </div>
         </div>
 
-        <!-- Minimal Article -->
         <div class="ai-preset-card" data-template-key="blank">
           <div class="ai-card-icon" id="tmplBlankIcon"></div>
           <div>
@@ -747,9 +670,9 @@
           </select>
         </div>
 
-        <div class="form-group" style="padding-top:10px; border-top:1px solid var(--sidebar-border); margin-top:12px;">
-          <button class="top-btn" id="resetProjectBtn" style="color:var(--danger); border-color:rgba(239,68,68,0.3);">
-            <span>⚠️ Reset Project to Template Defaults</span>
+        <div class="form-group settings-reset-row">
+          <button class="btn-danger-outline" id="resetProjectBtn">
+            <span>Reset Project to Template Defaults</span>
           </button>
         </div>
       </div>
@@ -778,7 +701,7 @@
         </div>
         <div class="stat-card">
           <span class="stat-value" id="statChars">0</span>
-          <span class="stat-label">Characters (no spaces)</span>
+          <span class="stat-label">Characters</span>
         </div>
         <div class="stat-card">
           <span class="stat-value" id="statFiles">0</span>
@@ -790,14 +713,11 @@
         </div>
       </div>
 
-      <!-- File-by-file breakdown table -->
       <div style="margin-top:18px;">
-        <h4 style="font-size:12px; margin-bottom:8px; color:var(--text-main); font-weight:600;">File-by-File Breakdown</h4>
-        <div class="stats-breakdown-wrapper" id="statsBreakdownContainer">
-          <!-- Rendered dynamically -->
-        </div>
+        <h4 class="breakdown-heading">File-by-File Breakdown</h4>
+        <div class="stats-breakdown-wrapper" id="statsBreakdownContainer"></div>
         <div class="reading-time-banner" id="readingTimeBanner">
-          ⏱️ Estimated Reading Time: ~0 min · Estimated Printed Pages: ~1 page
+          Estimated Reading Time: ~0 min · Estimated Printed Pages: ~1 page
         </div>
       </div>
     </div>
@@ -841,11 +761,11 @@
           <div class="shortcut-keys"><span class="kbd-key">Ctrl</span><span class="kbd-key">D</span></div>
         </div>
         <div class="shortcut-row">
-          <span class="shortcut-desc">Find in Document</span>
+          <span class="shortcut-desc">Find in Editor</span>
           <div class="shortcut-keys"><span class="kbd-key">Ctrl</span><span class="kbd-key">F</span></div>
         </div>
         <div class="shortcut-row">
-          <span class="shortcut-desc">Replace in Document</span>
+          <span class="shortcut-desc">Replace in Editor</span>
           <div class="shortcut-keys"><span class="kbd-key">Ctrl</span><span class="kbd-key">H</span></div>
         </div>
       </div>
@@ -853,7 +773,7 @@
   </div>
 </div>
 
-<!-- Custom In-App File/Folder Modal (Replaces browser prompt) -->
+<!-- Custom In-App File/Folder Modal -->
 <div class="modal-overlay" id="fileActionModal">
   <div class="modal-dialog" style="width: 420px;">
     <div class="modal-header">
@@ -874,7 +794,7 @@
   </div>
 </div>
 
-<!-- Custom In-App Confirmation Modal (Replaces browser confirm) -->
+<!-- Custom In-App Confirmation Modal -->
 <div class="modal-overlay" id="confirmActionModal">
   <div class="modal-dialog" style="width: 400px;">
     <div class="modal-header">
@@ -882,7 +802,7 @@
       <button class="icon-btn" id="closeConfirmModalBtn">✕</button>
     </div>
     <div class="modal-body">
-      <p id="confirmModalMsg" style="color:var(--text-main); font-size:13px; line-height:1.6;"></p>
+      <p id="confirmModalMsg" class="confirm-modal-msg"></p>
     </div>
     <div class="modal-footer">
       <button class="btn-cancel" id="cancelConfirmModalBtn">Cancel</button>
@@ -892,14 +812,7 @@
 </div>
 
 <!-- Custom Right-Click Context Menu -->
-<div class="custom-context-menu" id="customContextMenu">
-  <div class="context-item" data-action="open">📂 Open in Editor</div>
-  <div class="context-item" data-action="rename">✏️ Rename</div>
-  <div class="context-item" data-action="duplicate">📋 Duplicate File</div>
-  <div class="context-item" data-action="download">⬇️ Download this File</div>
-  <div class="context-divider"></div>
-  <div class="context-item danger" data-action="delete">🗑️ Delete</div>
-</div>
+<div class="custom-context-menu" id="customContextMenu"></div>
 
 <!-- Custom Greek Letters & Math Symbols Floating Palette -->
 <div class="symbols-popover" id="symbolsPopover">
@@ -913,77 +826,72 @@
     <button class="sym-tab" data-sym-cat="relations">Relations</button>
     <button class="sym-tab" data-sym-cat="delimiters">Delimiters & Matrices</button>
   </div>
-  <div class="symbols-grid" id="symbolsGrid">
-    <!-- Dynamic symbol grid items -->
-  </div>
+  <div class="symbols-grid" id="symbolsGrid"></div>
 </div>
 
-<!-- Overleaf Share Modal -->
+<!-- Share Modal -->
 <div class="modal-overlay" id="shareModal">
   <div class="modal-dialog" style="width: 540px;">
     <div class="modal-header">
-      <span class="modal-title">Share Project — Quantum Error Correction</span>
+      <span class="modal-title" id="shareModalTitle">Share Project</span>
       <button class="icon-btn" id="closeShareModalBtn">✕</button>
     </div>
-    <div class="modal-body" style="padding: 16px 20px;">
-      <!-- Link Sharing Box -->
-      <div style="background:#f6f8fa; border:1px solid #d0d7de; border-radius:6px; padding:12px; margin-bottom:16px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <span style="font-weight:600; font-size:12.5px; color:#24292f;">Link Sharing</span>
-          <span style="font-size:11.5px; color:#1a7f37; background:#dafbe1; padding:2px 8px; border-radius:12px; font-weight:500;">Anyone with link can edit</span>
+    <div class="modal-body">
+      <div class="surface-box" style="margin-bottom:16px;">
+        <div class="surface-box-row">
+          <span class="surface-box-title">Link Sharing</span>
+          <span class="status-pill-green">Anyone with link can edit</span>
         </div>
-        <div style="display:flex; gap:6px;">
-          <input type="text" id="shareLinkInput" value="https://latexleaf.io/project/qec-v2-phys-rev-letters-2024" readonly style="flex:1; height:28px; font-size:12px; padding:0 8px; border:1px solid #d0d7de; border-radius:4px; background:#ffffff; color:#57606a;" />
-          <button class="btn-accept-diff" id="copyShareLinkBtn" style="padding:0 12px; height:28px; font-size:12px;">Copy Link</button>
+        <div class="inline-input-row">
+          <input type="text" id="shareLinkInput" value="https://latexleaf.io/project/quantum-error-correction" readonly class="form-input" style="height:30px; font-size:12px;" />
+          <button class="btn-accept-diff" id="copyShareLinkBtn" style="padding:0 12px; height:30px; font-size:12px;">Copy Link</button>
         </div>
       </div>
 
-      <!-- Invite Collaborator Form -->
       <div style="margin-bottom:16px;">
-        <label class="form-label" style="font-size:12px; font-weight:600; margin-bottom:6px; display:block;">Invite collaborators via email</label>
-        <div style="display:flex; gap:6px;">
-          <input type="email" id="inviteEmailInput" placeholder="collaborator@stanford.edu or student@bubt.edu.bd" class="form-input" style="flex:1; height:28px; font-size:12px;" />
-          <select id="inviteRoleSelect" class="form-select" style="width:110px; height:28px; font-size:12px; padding:0 6px;">
+        <label class="form-label" for="inviteEmailInput">Invite collaborators via email</label>
+        <div class="inline-input-row">
+          <input type="email" id="inviteEmailInput" placeholder="collaborator@stanford.edu or student@bubt.edu.bd" class="form-input" style="flex:1; height:30px; font-size:12px;" />
+          <select id="inviteRoleSelect" class="form-select" style="width:110px; height:30px; font-size:12px; padding:0 6px;">
             <option value="edit">Can edit</option>
             <option value="view">Read-only</option>
           </select>
-          <button class="btn-accept-diff" id="sendInviteBtn" style="height:28px; font-size:12px; padding:0 12px;">Invite</button>
+          <button class="btn-accept-diff" id="sendInviteBtn" style="height:30px; font-size:12px; padding:0 12px;">Invite</button>
         </div>
       </div>
 
-      <!-- Existing Collaborators List -->
       <div>
-        <span style="font-size:11.5px; font-weight:700; color:#57606a; text-transform:uppercase; letter-spacing:0.5px;">Current Collaborators</span>
-        <div class="collab-members-list" id="collabMembersList" style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid #f0f2f4;">
-            <div style="display:flex; align-items:center; gap:8px;">
-              <div class="ol-avatar-circle" style="background:#0969da; color:#fff; width:26px; height:26px; font-size:11px;">ME</div>
+        <span class="section-micro-label">Current Collaborators</span>
+        <div class="collab-members-list" id="collabMembersList">
+          <div class="collab-member-row">
+            <div class="collab-member-info">
+              <div class="ol-avatar-circle" style="background:#0969da; color:#fff;">ME</div>
               <div>
-                <div style="font-weight:600; font-size:12px; color:#24292f;">Abdul Halim (You)</div>
-                <div style="font-size:11px; color:#57606a;">Owner · Primary Author</div>
+                <div class="collab-member-name">Owner (You)</div>
+                <div class="collab-member-meta">Primary Author</div>
               </div>
             </div>
-            <span style="font-size:11.5px; color:#57606a;">Owner</span>
+            <span class="collab-role-tag">Owner</span>
           </div>
-          <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid #f0f2f4;">
-            <div style="display:flex; align-items:center; gap:8px;">
-              <div class="ol-avatar-circle av" style="width:26px; height:26px; font-size:11px;">AV</div>
+          <div class="collab-member-row">
+            <div class="collab-member-info">
+              <div class="ol-avatar-circle av">ET</div>
               <div>
-                <div style="font-weight:600; font-size:12px; color:#24292f;">E. R. Thorne</div>
-                <div style="font-size:11px; color:#57606a;">thorne@stanford.edu</div>
+                <div class="collab-member-name">E. R. Thorne</div>
+                <div class="collab-member-meta">thorne@stanford.edu</div>
               </div>
             </div>
-            <span style="font-size:11.5px; color:#1a7f37; font-weight:500;">Can edit</span>
+            <span class="collab-role-tag edit">Can edit</span>
           </div>
-          <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 0;">
-            <div style="display:flex; align-items:center; gap:8px;">
-              <div class="ol-avatar-circle er" style="width:26px; height:26px; font-size:11px;">ER</div>
+          <div class="collab-member-row">
+            <div class="collab-member-info">
+              <div class="ol-avatar-circle er">SC</div>
               <div>
-                <div style="font-weight:600; font-size:12px; color:#24292f;">S. V. Chen</div>
-                <div style="font-size:11px; color:#57606a;">chen@physics.ox.ac.uk</div>
+                <div class="collab-member-name">S. V. Chen</div>
+                <div class="collab-member-meta">chen@physics.ox.ac.uk</div>
               </div>
             </div>
-            <span style="font-size:11.5px; color:#57606a;">Read-only</span>
+            <span class="collab-role-tag">Read-only</span>
           </div>
         </div>
       </div>
@@ -998,45 +906,42 @@
       <span class="modal-title">Submit Manuscript & Camera-Ready Packages</span>
       <button class="icon-btn" id="closeSubmitModalBtn">✕</button>
     </div>
-    <div class="modal-body" style="padding: 16px 20px;">
-      <p style="color:var(--text-muted); font-size:12.5px; margin-bottom:14px; line-height:1.5;">
+    <div class="modal-body">
+      <p class="modal-subtitle-muted" style="margin-bottom:14px;">
         Export publication packages formatted according to journal, pre-print, and university archive standards.
       </p>
-      
-      <div style="display:flex; flex-direction:column; gap:10px;">
-        <!-- arXiv Pre-print Package -->
-        <div class="ai-preset-card" id="submitArxivCard" style="cursor:pointer;">
-          <div class="ai-card-icon" style="background:#e8f4fd; color:#0969da;">📦</div>
+
+      <div class="modal-stack">
+        <div class="ai-preset-card" id="submitArxivCard">
+          <div class="ai-card-icon" style="background:rgba(9,105,218,0.12); color:#3b82f6;">📦</div>
           <div style="flex:1;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong>arXiv Ready Source Bundle (.zip / .tar.gz)</strong>
-              <span class="template-badge" style="background:#e8f4fd; color:#0969da;">Auto-Generated</span>
+            <div class="surface-box-row">
+              <strong>arXiv Ready Source Bundle (.zip)</strong>
+              <span class="template-badge">Auto-Generated</span>
             </div>
-            <p>Bundles sanitized <code>main.tex</code>, <code>references.bib</code>, vector figures, and strips local comments for arXiv direct ingestion.</p>
+            <p>Bundles <code>main.tex</code>, <code>references.bib</code>, and project figures for arXiv submission.</p>
           </div>
         </div>
 
-        <!-- IEEE PDF eXpress Pre-flight -->
-        <div class="ai-preset-card" id="submitIeeeCard" style="cursor:pointer;">
-          <div class="ai-card-icon" style="background:#f0fdf4; color:#16a34a;">📜</div>
+        <div class="ai-preset-card" id="submitIeeeCard">
+          <div class="ai-card-icon" style="background:rgba(16,185,129,0.12); color:#10b981;">📜</div>
           <div style="flex:1;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong>IEEE PDF eXpress Compliance Pre-flight</strong>
-              <span class="template-badge" style="background:#f0fdf4; color:#16a34a;">IEEE Standard</span>
+            <div class="surface-box-row">
+              <strong>IEEE PDF eXpress Compliance Check</strong>
+              <span class="template-badge">IEEE Standard</span>
             </div>
-            <p>Validates font embedding, PDF version 1.5, margin tolerances, and resolution compliance for IEEE conferences and journals.</p>
+            <p>Validates font embedding, PDF geometry, and page margins for IEEE conferences and journals.</p>
           </div>
         </div>
 
-        <!-- BUBT Thesis Archive Package -->
-        <div class="ai-preset-card" id="submitBubtCard" style="cursor:pointer;">
-          <div class="ai-card-icon" style="background:#fef3c7; color:#d97706;">🎓</div>
+        <div class="ai-preset-card" id="submitBubtCard">
+          <div class="ai-card-icon" style="background:rgba(245,158,11,0.12); color:#f59e0b;">🎓</div>
           <div style="flex:1;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="surface-box-row">
               <strong>BUBT Thesis & BAETE Institutional Package</strong>
-              <span class="template-badge" style="background:#fef3c7; color:#d97706;">BUBT Archive</span>
+              <span class="template-badge">BUBT Archive</span>
             </div>
-            <p>Prepares official 5-chapter thesis PDF, signed approval sheets, declarations, and repository metadata for university library submission.</p>
+            <p>Exports complete 5-chapter thesis source bundle ready for institutional archive submission.</p>
           </div>
         </div>
       </div>
@@ -1052,28 +957,24 @@
       <button class="icon-btn" id="closeHistoryModalBtn">✕</button>
     </div>
     <div class="modal-body" style="padding:0; display:flex; flex:1; overflow:hidden;">
-      <!-- History list left sidebar -->
-      <div style="width: 250px; border-right:1px solid #e1e4e8; background:#f8f9fa; display:flex; flex-direction:column;">
-        <div style="padding:8px 12px; border-bottom:1px solid #e1e4e8; display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11px; font-weight:700; color:#57606a;">REVISION CHECKPOINTS</span>
-          <button class="ol-btn-ghost" id="createCheckpointBtn" style="height:22px; font-size:11px; color:#24292f; border-color:#d0d7de; padding:0 6px;">+ Snapshot</button>
+      <div class="history-sidebar">
+        <div class="history-sidebar-head">
+          <span class="section-micro-label" style="margin:0;">REVISION CHECKPOINTS</span>
+          <button class="btn-secondary" id="createCheckpointBtn" style="height:24px; font-size:11px; padding:0 8px;">+ Snapshot</button>
         </div>
-        <div id="historyListContainer" style="flex:1; overflow-y:auto; padding:6px;">
-          <!-- Dynamically populated snapshot list -->
-        </div>
+        <div id="historyListContainer" class="history-list-scroll"></div>
       </div>
 
-      <!-- Revision Preview & Actions Right pane -->
-      <div style="flex:1; display:flex; flex-direction:column; background:#ffffff; padding:16px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <div class="history-preview-pane">
+        <div class="history-preview-head">
           <div>
-            <h4 id="selectedHistoryTitle" style="font-size:14px; font-weight:600; color:#24292f; margin:0 0 2px;">Revision Details</h4>
-            <span id="selectedHistoryMeta" style="font-size:11.5px; color:#57606a;">Select a checkpoint from the left</span>
+            <h4 id="selectedHistoryTitle" class="history-preview-title">Revision Details</h4>
+            <span id="selectedHistoryMeta" class="modal-subtitle-muted">Select a checkpoint from the left</span>
           </div>
           <button class="btn-accept-diff" id="restoreSnapshotBtn" style="padding:0 12px; height:28px; font-size:12px;">Restore this Revision</button>
         </div>
-        <div style="flex:1; border:1px solid #e1e4e8; border-radius:4px; overflow:auto; background:#f6f8fa; padding:10px;">
-          <pre id="historyFilePreview" style="font-family:'Fira Code', monospace; font-size:11.5px; margin:0; color:#24292f; white-space:pre-wrap;"></pre>
+        <div class="history-preview-box">
+          <pre id="historyFilePreview" class="history-preview-code"></pre>
         </div>
       </div>
     </div>
@@ -1087,82 +988,40 @@
       <span class="modal-title">Manuscript Review & Comments</span>
       <button class="icon-btn" id="closeReviewModalBtn">✕</button>
     </div>
-    <div class="modal-body" style="padding:16px 20px;">
-      <!-- Add comment box -->
-      <div style="background:#f6f8fa; border:1px solid #d0d7de; border-radius:6px; padding:12px; margin-bottom:16px;">
-        <span style="font-weight:600; font-size:12px; color:#24292f; margin-bottom:6px; display:block;">Add Reviewer Annotation</span>
-        <div style="display:flex; gap:6px; margin-bottom:6px;">
-          <input type="text" id="reviewFileInput" readonly style="width:140px; height:26px; font-size:11px; padding:0 6px; border:1px solid #d0d7de; border-radius:4px; background:#fff;" />
-          <input type="number" id="reviewLineInput" placeholder="Line" min="1" value="1" style="width:60px; height:26px; font-size:11px; padding:0 6px; border:1px solid #d0d7de; border-radius:4px;" />
-          <input type="text" id="reviewAuthorInput" placeholder="Author" value="Abdul Halim" style="flex:1; height:26px; font-size:11px; padding:0 6px; border:1px solid #d0d7de; border-radius:4px;" />
+    <div class="modal-body">
+      <div class="surface-box" style="margin-bottom:16px;">
+        <span class="surface-box-title" style="display:block; margin-bottom:8px;">Add Reviewer Annotation</span>
+        <div class="inline-input-row" style="margin-bottom:8px;">
+          <input type="text" id="reviewFileInput" readonly class="form-input" style="width:150px; height:28px; font-size:11.5px;" />
+          <input type="number" id="reviewLineInput" placeholder="Line" min="1" value="1" class="form-input" style="width:68px; height:28px; font-size:11.5px;" />
+          <input type="text" id="reviewAuthorInput" placeholder="Author" value="Abdul Halim" class="form-input" style="flex:1; height:28px; font-size:11.5px;" />
         </div>
-        <textarea id="reviewTextInput" placeholder="Write feedback, suggested edit, or note on this section..." style="width:100%; height:50px; font-size:12px; padding:6px; border:1px solid #d0d7de; border-radius:4px; resize:none; margin-bottom:6px; font-family:inherit;"></textarea>
-        <button class="btn-accept-diff" id="postReviewCommentBtn" style="height:26px; font-size:11.5px; padding:0 12px;">Post Comment</button>
+        <textarea id="reviewTextInput" placeholder="Write feedback, suggested edit, or note on this section..." class="form-input review-textarea"></textarea>
+        <button class="btn-accept-diff" id="postReviewCommentBtn" style="height:28px; font-size:12px; padding:0 14px;">Post Comment</button>
       </div>
 
-      <!-- Comments List -->
       <div>
-        <span style="font-size:11px; font-weight:700; color:#57606a; text-transform:uppercase;">Active Review Notes</span>
-        <div id="reviewCommentsContainer" style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
-          <!-- Dynamically populated comments -->
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Git & Sync Modal -->
-<div class="modal-overlay" id="gitModal">
-  <div class="modal-dialog" style="width: 520px;">
-    <div class="modal-header">
-      <span class="modal-title">Git & Remote Sync</span>
-      <button class="icon-btn" id="closeGitModalBtn">✕</button>
-    </div>
-    <div class="modal-body" style="padding:16px 20px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; background:#f6f8fa; padding:10px; border-radius:6px; border:1px solid #d0d7de;">
-        <div>
-          <div style="font-size:11px; color:#57606a;">Current Git Branch</div>
-          <div style="font-weight:600; font-size:13px; color:#24292f; display:flex; align-items:center; gap:5px;">
-            <span>🌿</span> <span>main</span>
-          </div>
-        </div>
-        <span style="font-size:11.5px; color:#1a7f37; background:#dafbe1; padding:2px 8px; border-radius:12px; font-weight:500;">Up to date with origin</span>
-      </div>
-
-      <div style="margin-bottom:14px;">
-        <span style="font-size:11.5px; font-weight:600; color:#24292f; display:block; margin-bottom:6px;">Changed Files in Working Tree</span>
-        <div id="gitChangedFilesList" style="background:#ffffff; border:1px solid #d0d7de; border-radius:4px; padding:8px; font-size:12px; font-family:'Fira Code', monospace; max-height:100px; overflow-y:auto;">
-          <!-- Populated dynamically -->
-        </div>
-      </div>
-
-      <div style="margin-bottom:14px;">
-        <label class="form-label" style="font-size:12px; font-weight:600; margin-bottom:4px; display:block;">Commit Message</label>
-        <input type="text" id="gitCommitInput" placeholder="e.g. Update Hamiltonian anisotropic threshold parameters" class="form-input" style="height:30px; font-size:12px;" />
-      </div>
-
-      <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button class="btn-cancel" id="cancelGitBtn">Close</button>
-        <button class="btn-accept-diff" id="confirmGitCommitBtn" style="height:30px; font-size:12px;">Commit & Push</button>
+        <span class="section-micro-label">Active Review Notes</span>
+        <div id="reviewCommentsContainer" class="review-comments-list"></div>
       </div>
     </div>
   </div>
 </div>
 
 <!-- Recompile Split Caret Floating Menu -->
-<div class="ol-floating-menu" id="recompileMenu" style="display:none; position:fixed; top:36px; right:150px; background:#ffffff; border:1px solid #d0d7de; border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,0.15); width:240px; z-index:1100; overflow:hidden; font-size:12px;">
-  <div style="padding:6px 12px; font-weight:600; font-size:11px; color:#57606a; background:#f6f8fa; border-bottom:1px solid #d0d7de;">COMPILER OPTIONS</div>
-  <div class="context-item" id="menuFastDraftBtn">⚡ Fast Draft Mode (Skip heavy plots)</div>
+<div class="ol-floating-menu" id="recompileMenu" style="display:none; top:42px; right:195px; width:240px;">
+  <div class="floating-popover-header">COMPILER OPTIONS</div>
+  <div class="context-item" id="menuFastDraftBtn">⚡ Fast Draft Mode</div>
   <div class="context-item" id="menuClearCacheBtn">🧹 Clear Cache & Recompile</div>
-  <div class="context-divider" style="margin:2px 0;"></div>
-  <div style="padding:6px 12px; display:flex; justify-content:space-between; align-items:center;">
+  <div class="context-divider"></div>
+  <div class="floating-popover-row">
     <span>Auto-compile on type</span>
     <input type="checkbox" id="menuAutoCompileCheck" />
   </div>
-  <div class="context-divider" style="margin:2px 0;"></div>
-  <div style="padding:6px 12px;">
-    <div style="font-size:11px; color:#57606a; margin-bottom:4px;">TeX Compilation Engine</div>
-    <select id="menuEngineSelect" class="form-select" style="width:100%; height:26px; font-size:11.5px; padding:0 4px;">
+  <div class="context-divider"></div>
+  <div class="floating-popover-col">
+    <div class="floating-popover-sublabel">TeX Compilation Engine</div>
+    <select id="menuEngineSelect" class="form-select" style="width:100%; height:28px; font-size:12px;">
       <option value="pdflatex">pdfLaTeX (Standard)</option>
       <option value="xelatex">XeLaTeX (Bangla Fonts)</option>
       <option value="lualatex">LuaLaTeX (Modern)</option>
@@ -1170,47 +1029,16 @@
   </div>
 </div>
 
-<!-- Notifications Popover -->
-<div class="ol-floating-menu" id="notificationsPopover" style="display:none; position:fixed; top:36px; right:35px; background:#ffffff; border:1px solid #d0d7de; border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,0.15); width:280px; z-index:1100; overflow:hidden; font-size:12px;">
-  <div style="padding:8px 12px; font-weight:600; font-size:11px; color:#57606a; background:#f6f8fa; border-bottom:1px solid #d0d7de; display:flex; justify-content:space-between;">
-    <span>NOTIFICATIONS</span>
-    <span style="color:#0969da; cursor:pointer;" id="clearNotificationsBtn">Mark all read</span>
-  </div>
-  <div style="padding:8px 12px; display:flex; flex-direction:column; gap:8px; max-height:220px; overflow-y:auto;" id="notificationsList">
-    <div style="display:flex; gap:8px; align-items:flex-start; cursor:pointer; padding:4px; border-radius:4px;" data-notify-action="log" title="Click to view compilation log">
-      <span style="color:#1a7f37; font-size:13px;">✓</span>
-      <div>
-        <div style="font-weight:600; color:#24292f;">Compile Successful</div>
-        <div style="font-size:11px; color:#57606a;">pdfLaTeX finished in 0.42s</div>
-      </div>
-    </div>
-    <div style="display:flex; gap:8px; align-items:flex-start; cursor:pointer; padding:4px; border-radius:4px;" data-notify-action="synctex" title="Click to synchronize cursor">
-      <span style="color:#0969da; font-size:13px;">⇄</span>
-      <div>
-        <div style="font-weight:600; color:#24292f;">SyncTeX Synchronized</div>
-        <div style="font-size:11px; color:#57606a;">Line coordinates mapped to PDF</div>
-      </div>
-    </div>
-    <div style="display:flex; gap:8px; align-items:flex-start; cursor:pointer; padding:4px; border-radius:4px;" data-notify-action="collab" title="Click to jump to collaborator position">
-      <span style="color:#6366f1; font-size:13px;">👥</span>
-      <div>
-        <div style="font-weight:600; color:#24292f;">Collaborator Active</div>
-        <div style="font-size:11px; color:#57606a;">E. R. Thorne is editing thresholds.tex</div>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- Profile Popover -->
-<div class="ol-floating-menu" id="profilePopover" style="display:none; position:fixed; top:42px; right:10px; background:#ffffff; border:1px solid #d0d7de; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); width:230px; z-index:1100; overflow:hidden; font-size:12px;">
-  <div style="padding:12px; border-bottom:1px solid #d0d7de; background:#f6f8fa;">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <div style="font-weight:700; color:#24292f;" id="popoverUserName">Abdul Halim</div>
-      <span style="font-size:10px; background:#dafbe1; color:#1a7f37; padding:2px 6px; border-radius:10px; font-weight:700;" id="popoverUserTier">🎓 Student Pro</span>
+<div class="ol-floating-menu" id="profilePopover" style="display:none; top:44px; right:10px; width:236px;">
+  <div class="floating-popover-profile">
+    <div class="surface-box-row" style="margin-bottom:2px;">
+      <div class="popover-user-name" id="popoverUserName">Academic Researcher</div>
+      <span class="status-pill-green" id="popoverUserTier">🎓 Student Pro</span>
     </div>
-    <div style="font-size:11px; color:#57606a;" id="popoverUserEmail">student@stanford.edu</div>
+    <div class="popover-user-email" id="popoverUserEmail">researcher@stanford.edu</div>
   </div>
-  <a href="landing.html" class="context-item" style="text-decoration:none; color:inherit; display:block;">🎓 Student Plan &amp; Services</a>
+  <a href="landing.html" class="context-item" style="text-decoration:none; color:inherit;">🎓 Student Plan &amp; Services</a>
   <div class="context-item" id="popoverThemeToggle">🌓 Toggle Dark/Light Theme</div>
   <div class="context-item" id="popoverTemplatesBtn">📚 Academic Templates</div>
   <div class="context-item" id="popoverShortcutsBtn">⌨️ Keyboard Shortcuts</div>
@@ -1218,21 +1046,21 @@
 </div>
 
 <!-- Collaborators Presence Popover -->
-<div class="ol-floating-menu" id="collabPopover" style="display:none; position:fixed; top:36px; right:200px; background:#ffffff; border:1px solid #d0d7de; border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,0.15); width:220px; z-index:1100; overflow:hidden; font-size:12px;">
-  <div style="padding:8px 12px; font-weight:600; font-size:11px; color:#57606a; background:#f6f8fa; border-bottom:1px solid #d0d7de;">ONLINE NOW (2)</div>
-  <div style="padding:8px 12px; display:flex; flex-direction:column; gap:8px;">
-    <div style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:4px; border-radius:4px;" data-collab="thorne" title="Click to jump to E. R. Thorne cursor">
+<div class="ol-floating-menu" id="collabPopover" style="display:none; top:42px; right:265px; width:235px;">
+  <div class="floating-popover-header">COLLABORATORS (2)</div>
+  <div class="floating-collab-list">
+    <div class="context-item collab-jump-item" data-collab="thorne" title="Jump to file">
       <span class="green-status-dot"></span>
       <div>
-        <div style="font-weight:600; color:#24292f;">E. R. Thorne (AV)</div>
-        <div style="font-size:11px; color:#57606a;">sections/thresholds.tex:44</div>
+        <div class="collab-member-name">E. R. Thorne</div>
+        <div class="collab-member-meta">sections/thresholds.tex:44</div>
       </div>
     </div>
-    <div style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:4px; border-radius:4px;" data-collab="chen" title="Click to align viewport with S. V. Chen">
+    <div class="context-item collab-jump-item" data-collab="chen" title="Jump to PDF page">
       <span class="green-status-dot"></span>
       <div>
-        <div style="font-weight:600; color:#24292f;">S. V. Chen (ER)</div>
-        <div style="font-size:11px; color:#57606a;">Viewing PDF Page 4</div>
+        <div class="collab-member-name">S. V. Chen</div>
+        <div class="collab-member-meta">Viewing PDF Page 1</div>
       </div>
     </div>
   </div>
