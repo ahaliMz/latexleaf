@@ -1,10 +1,25 @@
-// Static file dev server for Latexleaf
+// Latexleaf Full-Stack Server: Static UI, Auth, Multi-Project Persistence, Real-Time SSE Sync, AI & TeX Compile
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
+import {
+  registerUser,
+  loginUser,
+  getUserByToken,
+  logoutToken,
+  listProjects,
+  getProject,
+  saveProject,
+  createProject,
+  deleteProject
+} from './server/store.js';
+import { detectEngine, runTexCompile } from './server/tex_runner.js';
+import { runAiCompose } from './server/ai_service.js';
 
 const PORT = process.env.PORT || 3000;
 const ROOT_DIR = process.cwd();
+const defaultTexPath = detectEngine('pdflatex');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -22,11 +37,293 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2'
 };
 
-const server = http.createServer((req, res) => {
-  const rawPath = (req.url || '/').split('?')[0];
+// Real-Time SSE Room Registry: projectId -> Set<{ clientId, user, file, line, res }>
+const sseRooms = new Map();
+
+function getPresenceList(projectId) {
+  const room = sseRooms.get(projectId);
+  if (!room) return [];
+  const seen = new Map();
+  for (const client of room) {
+    seen.set(client.clientId, {
+      clientId: client.clientId,
+      name: client.name || 'Collaborator',
+      email: client.email || '',
+      file: client.file || 'main.tex',
+      line: client.line || 1
+    });
+  }
+  return Array.from(seen.values());
+}
+
+function broadcastToProject(projectId, eventName, payload, excludeClientId = null) {
+  const room = sseRooms.get(projectId);
+  if (!room) return;
+  const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of room) {
+    if (excludeClientId && client.clientId === excludeClientId) continue;
+    try {
+      client.res.write(frame);
+    } catch {}
+  }
+}
+
+function sendJson(res, status, data) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*'
+  });
+  res.end(JSON.stringify(data));
+}
+
+function readJsonBody(req, limitBytes = 25 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > limitBytes) {
+        req.destroy();
+        reject(new Error('Request body too large'));
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch {
+        reject(new Error('Invalid JSON payload'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function getAuthToken(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return null;
+}
+
+const server = http.createServer(async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(200);
+    res.end();
+    return;
+  }
+
+  const parsedUrl = new URL(req.url || '/', `http://localhost:${PORT}`);
+  const pathname = parsedUrl.pathname;
+
+  // --- API ROUTES ---
+  if (pathname.startsWith('/api/')) {
+    try {
+      // Health
+      if (req.method === 'GET' && pathname === '/api/health') {
+        return sendJson(res, 200, {
+          status: 'ok',
+          hasTexLive: !!defaultTexPath,
+          texPath: defaultTexPath,
+          platform: process.platform,
+          aiConfigured: Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY)
+        });
+      }
+
+      // Auth
+      if (req.method === 'POST' && pathname === '/api/auth/register') {
+        const body = await readJsonBody(req);
+        const result = registerUser(body);
+        return sendJson(res, result.success ? 200 : 400, result);
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/login') {
+        const body = await readJsonBody(req);
+        const result = loginUser(body);
+        return sendJson(res, result.success ? 200 : 401, result);
+      }
+
+      if (req.method === 'GET' && pathname === '/api/auth/me') {
+        const user = getUserByToken(getAuthToken(req));
+        return sendJson(res, 200, { user });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/logout') {
+        logoutToken(getAuthToken(req));
+        return sendJson(res, 200, { success: true });
+      }
+
+      // Real-Time SSE Collaboration Stream
+      if (req.method === 'GET' && pathname === '/api/events') {
+        const projectId = parsedUrl.searchParams.get('projectId');
+        const clientId = parsedUrl.searchParams.get('clientId') || crypto.randomBytes(6).toString('hex');
+        const name = parsedUrl.searchParams.get('name') || 'Guest Author';
+        const email = parsedUrl.searchParams.get('email') || '';
+
+        if (!projectId) return sendJson(res, 400, { error: 'projectId required' });
+
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          'Connection': 'keep-alive',
+          'Access-Control-Allow-Origin': '*'
+        });
+
+        if (!sseRooms.has(projectId)) sseRooms.set(projectId, new Set());
+        const room = sseRooms.get(projectId);
+        const client = { clientId, name, email, file: 'main.tex', line: 1, res };
+        room.add(client);
+
+        broadcastToProject(projectId, 'presence', { members: getPresenceList(projectId) });
+
+        const heartbeat = setInterval(() => {
+          try { res.write(': ping\n\n'); } catch {}
+        }, 20000);
+
+        req.on('close', () => {
+          clearInterval(heartbeat);
+          room.delete(client);
+          if (room.size === 0) {
+            sseRooms.delete(projectId);
+          } else {
+            broadcastToProject(projectId, 'presence', { members: getPresenceList(projectId) });
+          }
+        });
+        return;
+      }
+
+      // Update Live Presence Cursor
+      if (req.method === 'POST' && pathname === '/api/presence') {
+        const body = await readJsonBody(req);
+        const room = sseRooms.get(body.projectId);
+        if (room) {
+          for (const c of room) {
+            if (c.clientId === body.clientId) {
+              c.file = body.file || c.file;
+              c.line = body.line || c.line;
+              if (body.name) c.name = body.name;
+            }
+          }
+          broadcastToProject(body.projectId, 'presence', { members: getPresenceList(body.projectId) });
+        }
+        return sendJson(res, 200, { ok: true });
+      }
+
+      // Projects List & Create
+      if (req.method === 'GET' && pathname === '/api/projects') {
+        return sendJson(res, 200, { projects: listProjects() });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/projects') {
+        const body = await readJsonBody(req);
+        const user = getUserByToken(getAuthToken(req));
+        const project = createProject(body, user);
+        return sendJson(res, 201, { project });
+      }
+
+      // Project Item Routes: /api/projects/:id...
+      const projMatch = pathname.match(/^\/api\/projects\/([a-zA-Z0-9_-]+)(?:\/(.*))?$/);
+      if (projMatch) {
+        const projectId = projMatch[1];
+        const subRoute = projMatch[2] || '';
+
+        if (req.method === 'GET' && !subRoute) {
+          const project = getProject(projectId);
+          if (!project) return sendJson(res, 404, { error: 'Project not found' });
+          return sendJson(res, 200, { project, presence: getPresenceList(projectId) });
+        }
+
+        if (req.method === 'PUT' && !subRoute) {
+          const body = await readJsonBody(req);
+          const clientId = body._clientId || null;
+          delete body._clientId;
+          const saved = saveProject({ ...body, id: projectId });
+          broadcastToProject(projectId, 'project_updated', {
+            projectId,
+            updatedAt: saved.updatedAt,
+            files: saved.files,
+            name: saved.name,
+            engine: saved.engine,
+            mainFile: saved.mainFile,
+            comments: saved.comments,
+            history: saved.history,
+            collaborators: saved.collaborators
+          }, clientId);
+          return sendJson(res, 200, { project: saved });
+        }
+
+        if (req.method === 'DELETE' && !subRoute) {
+          const deleted = deleteProject(projectId);
+          return sendJson(res, deleted ? 200 : 404, { success: deleted });
+        }
+
+        if (req.method === 'POST' && subRoute === 'collaborators') {
+          const body = await readJsonBody(req);
+          const project = getProject(projectId);
+          if (!project) return sendJson(res, 404, { error: 'Project not found' });
+
+          const email = String(body.email || '').trim().toLowerCase();
+          if (!email || !email.includes('@')) return sendJson(res, 400, { error: 'Valid email is required' });
+
+          const role = body.role === 'view' ? 'view' : 'edit';
+          const collaborators = Array.isArray(project.collaborators) ? project.collaborators : [];
+          const existing = collaborators.find(c => c.email === email);
+          if (existing) {
+            existing.role = role;
+          } else {
+            collaborators.push({
+              id: 'col_' + crypto.randomBytes(4).toString('hex'),
+              email,
+              name: body.name || email.split('@')[0],
+              role,
+              addedAt: Date.now()
+            });
+          }
+          const saved = saveProject({ ...project, collaborators });
+          broadcastToProject(projectId, 'collaborators_updated', { collaborators: saved.collaborators });
+          return sendJson(res, 200, { collaborators: saved.collaborators });
+        }
+
+        if (req.method === 'DELETE' && subRoute.startsWith('collaborators/')) {
+          const collabEmail = decodeURIComponent(subRoute.slice('collaborators/'.length)).toLowerCase();
+          const project = getProject(projectId);
+          if (!project) return sendJson(res, 404, { error: 'Project not found' });
+          const collaborators = (project.collaborators || []).filter(c => c.email.toLowerCase() !== collabEmail);
+          const saved = saveProject({ ...project, collaborators });
+          broadcastToProject(projectId, 'collaborators_updated', { collaborators: saved.collaborators });
+          return sendJson(res, 200, { collaborators: saved.collaborators });
+        }
+      }
+
+      // TeX Live Compilation Endpoint
+      if (req.method === 'POST' && pathname === '/api/compile') {
+        const body = await readJsonBody(req);
+        const result = await runTexCompile({
+          files: body.files || {},
+          engine: body.engine || 'pdflatex',
+          mainFile: body.mainFile || 'main.tex'
+        });
+        return sendJson(res, 200, result);
+      }
+
+      // Real LLM AI Compositor Endpoint
+      if (req.method === 'POST' && pathname === '/api/ai/compose') {
+        const body = await readJsonBody(req);
+        const result = await runAiCompose(body);
+        return sendJson(res, result.success ? 200 : (result.needsApiKey ? 200 : 400), result);
+      }
+
+      return sendJson(res, 404, { error: 'API endpoint not found' });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
+  // --- STATIC FILE SERVING ---
   let decodedPath = '/';
   try {
-    decodedPath = decodeURIComponent(rawPath);
+    decodedPath = decodeURIComponent(pathname);
   } catch {
     res.writeHead(400, { 'Content-Type': 'text/plain' });
     res.end('Bad Request');
@@ -37,6 +334,14 @@ const server = http.createServer((req, res) => {
   const resolvedPath = path.resolve(ROOT_DIR, reqPath);
 
   if (resolvedPath !== ROOT_DIR && !resolvedPath.startsWith(ROOT_DIR + path.sep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
+
+  // Prevent serving backend server source or private user data directory via static HTTP
+  const relFromRoot = path.relative(ROOT_DIR, resolvedPath).replace(/\\/g, '/');
+  if (relFromRoot.startsWith('server/data') || relFromRoot.startsWith('.git')) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden');
     return;
@@ -57,14 +362,11 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Access-Control-Allow-Origin': '*'
-    });
+    res.writeHead(200, { 'Content-Type': contentType });
     res.end(content);
   });
 });
 
 server.listen(PORT, () => {
-  console.log(`Latexleaf UI running at http://localhost:${PORT}`);
+  console.log(`Latexleaf Full-Stack Server active at http://localhost:${PORT} (TeX Live: ${defaultTexPath || 'Browser Fallback'})`);
 });

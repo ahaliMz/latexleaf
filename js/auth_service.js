@@ -1,45 +1,50 @@
-// ========================================================================
-// Latexleaf Authentication & Student Tier Service
-// ========================================================================
-// Supports local session persistence + automatic student .edu verification.
-// Ready to connect to Firebase Authentication when credentials are provided.
+// Latexleaf Authentication & Student .edu Verification Service
+// Connects to /api/auth/* persistent backend (with optional Firebase Auth support).
 
-import { firebaseConfig, isFirebaseConfigured } from './firebase_config.js';
+import { isFirebaseConfigured } from './firebase_config.js';
 
-const STORAGE_KEY = 'latexleaf_current_user';
+const TOKEN_KEY = 'latexleaf_auth_token';
+const USER_CACHE_KEY = 'latexleaf_current_user';
 
 export class AuthService {
   constructor() {
     this.currentUser = null;
+    this.token = null;
     this.listeners = [];
-    this.init();
+    this.readyPromise = this.init();
   }
 
-  init() {
+  async init() {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        this.currentUser = JSON.parse(saved);
-      } else {
-        // Default guest researcher session
-        this.currentUser = {
-          name: 'Academic Researcher',
-          email: 'researcher@stanford.edu',
-          avatar: 'assets/avatar.jpg',
-          isStudent: true,
-          institution: 'Stanford University',
-          tier: 'Academic Unlimited Free'
-        };
-        this.saveUser();
+      if (typeof localStorage !== 'undefined') {
+        this.token = localStorage.getItem(TOKEN_KEY);
+        const cached = localStorage.getItem(USER_CACHE_KEY);
+        if (cached) {
+          this.currentUser = JSON.parse(cached);
+          this.notify();
+        }
+      }
+
+      if (this.token && typeof fetch !== 'undefined') {
+        const res = await fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${this.token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          this.currentUser = data.user || null;
+          if (!this.currentUser) {
+            this.token = null;
+            localStorage.removeItem(TOKEN_KEY);
+          }
+          this.persistCache();
+          this.notify();
+        }
       }
     } catch (e) {
-      console.warn('Could not read user from storage', e);
+      console.warn('Auth initialization check skipped:', e.message);
     }
   }
 
-  /**
-   * Checks if an email belongs to an educational institution (.edu, .ac.*, etc.)
-   */
   isStudentEmail(email) {
     if (!email) return false;
     const lower = email.trim().toLowerCase();
@@ -54,17 +59,15 @@ export class AuthService {
     );
   }
 
-  saveUser() {
+  persistCache() {
     try {
-      if (this.currentUser) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.currentUser));
-      } else {
-        localStorage.removeItem(STORAGE_KEY);
-      }
-      this.notify();
-    } catch (e) {
-      console.warn('Storage save failed', e);
-    }
+      if (typeof localStorage === 'undefined') return;
+      if (this.token) localStorage.setItem(TOKEN_KEY, this.token);
+      else localStorage.removeItem(TOKEN_KEY);
+
+      if (this.currentUser) localStorage.setItem(USER_CACHE_KEY, JSON.stringify(this.currentUser));
+      else localStorage.removeItem(USER_CACHE_KEY);
+    } catch {}
   }
 
   onAuthStateChanged(callback) {
@@ -77,17 +80,12 @@ export class AuthService {
 
   notify() {
     for (const cb of this.listeners) {
-      try {
-        cb(this.currentUser);
-      } catch (e) {
-        console.error('Auth listener error', e);
-      }
+      try { cb(this.currentUser); } catch (e) { console.error('Auth listener error:', e); }
     }
   }
 
   async login(email, password) {
-    // If Firebase is configured with real credentials, connect to Firebase Auth
-    if (isFirebaseConfigured() && window.firebase && window.firebase.auth) {
+    if (isFirebaseConfigured() && window.firebase?.auth) {
       try {
         const res = await window.firebase.auth().signInWithEmailAndPassword(email, password);
         const fbUser = res.user;
@@ -97,93 +95,94 @@ export class AuthService {
           name: fbUser.displayName || email.split('@')[0],
           email: fbUser.email,
           avatar: fbUser.photoURL || 'assets/avatar.jpg',
-          isStudent: isStudent,
-          tier: isStudent ? 'Academic Unlimited Free (.edu)' : 'Standard Free'
+          isStudent,
+          tier: isStudent ? 'Academic Unlimited (.edu)' : 'Standard Account'
         };
-        this.saveUser();
+        this.persistCache();
+        this.notify();
         return { success: true, user: this.currentUser };
       } catch (err) {
         return { success: false, message: err.message };
       }
     }
 
-    // Local / Offline authentication mode
-    if (!email || !password) {
-      return { success: false, message: 'Please provide both email and password.' };
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, message: data.message || 'Invalid credentials.' };
+      }
+      this.token = data.token;
+      this.currentUser = data.user;
+      this.persistCache();
+      this.notify();
+      return { success: true, user: this.currentUser };
+    } catch {
+      return { success: false, message: 'Unable to reach authentication server.' };
     }
-
-    const isStudent = this.isStudentEmail(email);
-    const domain = email.split('@')[1] || 'University';
-    const institutionName = domain.replace(/\.(edu|ac|com|org).*/i, '').toUpperCase();
-
-    this.currentUser = {
-      name: email.split('@')[0].replace(/[._-]/g, ' '),
-      email: email,
-      avatar: 'assets/avatar.jpg',
-      isStudent: isStudent,
-      institution: isStudent ? `${institutionName} Institution` : 'Academic Team',
-      tier: isStudent ? 'Academic Unlimited Free (.edu)' : 'Standard Tier'
-    };
-
-    this.saveUser();
-    return { success: true, user: this.currentUser };
   }
 
   async signup(name, email, password) {
-    if (!name || !email || !password) {
-      return { success: false, message: 'All fields are required.' };
-    }
-
-    if (password.length < 6) {
-      return { success: false, message: 'Password must be at least 6 characters.' };
-    }
-
-    const isStudent = this.isStudentEmail(email);
-    const domain = email.split('@')[1] || 'University';
-    const institutionName = domain.replace(/\.(edu|ac|com|org).*/i, '').toUpperCase();
-
-    // Firebase flow if configured
-    if (isFirebaseConfigured() && window.firebase && window.firebase.auth) {
+    if (isFirebaseConfigured() && window.firebase?.auth) {
       try {
         const res = await window.firebase.auth().createUserWithEmailAndPassword(email, password);
         await res.user.updateProfile({ displayName: name });
+        const isStudent = this.isStudentEmail(email);
         this.currentUser = {
           uid: res.user.uid,
-          name: name,
-          email: email,
+          name,
+          email,
           avatar: 'assets/avatar.jpg',
-          isStudent: isStudent,
-          institution: isStudent ? `${institutionName} Institution` : 'Academic Team',
-          tier: isStudent ? 'Academic Unlimited Free (.edu)' : 'Standard Free'
+          isStudent,
+          tier: isStudent ? 'Academic Unlimited (.edu)' : 'Standard Account'
         };
-        this.saveUser();
+        this.persistCache();
+        this.notify();
         return { success: true, user: this.currentUser };
       } catch (err) {
         return { success: false, message: err.message };
       }
     }
 
-    // Local authentication fallback
-    this.currentUser = {
-      name: name,
-      email: email,
-      avatar: 'assets/avatar.jpg',
-      isStudent: isStudent,
-      institution: isStudent ? `${institutionName} Institution` : 'Independent Researcher',
-      tier: isStudent ? 'Academic Unlimited Free (.edu)' : 'Standard Free'
-    };
-
-    this.saveUser();
-    return { success: true, user: this.currentUser };
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, message: data.message || 'Registration failed.' };
+      }
+      this.token = data.token;
+      this.currentUser = data.user;
+      this.persistCache();
+      this.notify();
+      return { success: true, user: this.currentUser };
+    } catch {
+      return { success: false, message: 'Unable to reach registration server.' };
+    }
   }
 
-  logout() {
-    if (isFirebaseConfigured() && window.firebase && window.firebase.auth) {
-      try {
-        window.firebase.auth().signOut();
-      } catch (e) {}
+  async logout() {
+    if (isFirebaseConfigured() && window.firebase?.auth) {
+      try { await window.firebase.auth().signOut(); } catch {}
     }
+    if (this.token && typeof fetch !== 'undefined') {
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${this.token}` }
+        });
+      } catch {}
+    }
+    this.token = null;
     this.currentUser = null;
-    this.saveUser();
+    this.persistCache();
+    this.notify();
   }
 }

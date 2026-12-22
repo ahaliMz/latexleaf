@@ -3,25 +3,26 @@
 import { LogParser } from './log_parser.js';
 
 export class CompilerClient {
-  constructor(serverUrl = 'http://localhost:4000') {
+  constructor(serverUrl = '') {
     this.serverUrl = serverUrl;
-    this.isServerOnline = false;
+    this.hasTexLive = false;
     this.checkServer();
   }
 
   async checkServer() {
     try {
-      const res = await fetch(`${this.serverUrl}/api/health`, { method: 'GET', signal: AbortSignal.timeout(1000) });
+      const res = await fetch(`${this.serverUrl}/api/health`, { method: 'GET', signal: AbortSignal.timeout(1200) });
       if (res.ok) {
-        this.isServerOnline = true;
+        const data = await res.json();
+        this.hasTexLive = Boolean(data.hasTexLive);
       }
-    } catch (e) {
-      this.isServerOnline = false;
+    } catch {
+      this.hasTexLive = false;
     }
   }
 
   async compile(project) {
-    if (this.isServerOnline) {
+    if (this.hasTexLive) {
       try {
         const res = await fetch(`${this.serverUrl}/api/compile`, {
           method: 'POST',
@@ -36,123 +37,207 @@ export class CompilerClient {
 
         if (res.ok) {
           const data = await res.json();
-          const parsedLog = LogParser.parse(data.log, 'main.tex');
-          return {
-            success: data.success,
-            pdfBlobUrl: data.pdfUrl,
-            synctexData: data.synctex,
-            log: data.log,
-            parsedLog: parsedLog,
-            isServer: true
-          };
+          if (!data.fallback) {
+            const parsedLog = LogParser.parse(data.log, project.mainFile || 'main.tex');
+            return {
+              success: data.success,
+              pdfBlobUrl: data.pdfUrl,
+              synctexData: data.synctex,
+              log: data.log,
+              parsedLog,
+              isServer: true
+            };
+          }
         }
       } catch (err) {
-        console.warn('Server compile failed, falling back to browser engine:', err);
-        this.isServerOnline = false;
+        console.warn('Server compile unavailable, using browser PDF engine:', err.message);
+        this.hasTexLive = false;
       }
     }
 
     return await this.compileInBrowser(project);
   }
 
-  async compileInBrowser(project) {
-    const files = project.files;
-    const isIeee = (project.templateId || '').startsWith('ieee_');
-    const logLines = [
-      `This is pdfTeX, Version 3.141592653-2.6-1.40.25 (Latexleaf Dynamic Engine)`,
-      `entering extended mode`,
-      `(./main.tex`,
-      `LaTeX2e <2023-11-01> pre-release.1`,
-      `Document Class: ${isIeee ? 'IEEEtran 2015/08/26 V1.8b' : 'report 2023/05/17 v1.4n'}`
-    ];
+  // Real LaTeX Structural & Semantic Validator (no mock test triggers)
+  validateProject(files, mainFile = 'main.tex') {
+    const errors = [];
+    const warnings = [];
+    const mainContent = files[mainFile] || '';
 
-    let simulatedError = null;
-
-    for (const [file, content] of Object.entries(files)) {
-      if (!file.endsWith('.tex')) continue;
-      const lines = content.split('\n');
-
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-
-        const undefinedMatch = line.match(/\\(undefined[A-Za-z]+|foobar|badMacro|errTest)/);
-        if (undefinedMatch) {
-          simulatedError = {
-            file,
-            line: i + 1,
-            msg: `Undefined control sequence \\${undefinedMatch[1]}`
-          };
-          break;
-        }
-
-        const missingPkgMatch = line.match(/\\usepackage\{([a-zA-Z0-9_\-]+)\}/);
-        if (missingPkgMatch && missingPkgMatch[1] === 'nonexistentpackage') {
-          simulatedError = {
-            file,
-            line: i + 1,
-            msg: `File \`${missingPkgMatch[1]}.sty' not found.`
-          };
-          break;
-        }
-      }
-      if (simulatedError) break;
+    if (!mainContent.trim()) {
+      errors.push({ file: mainFile, line: 1, message: `Main document "${mainFile}" is empty or missing.` });
+      return { errors, warnings };
     }
 
-    if (simulatedError) {
-      logLines.push(`(${simulatedError.file}`);
-      logLines.push(`! ${simulatedError.msg}`);
-      logLines.push(`l.${simulatedError.line} ...`);
-      logLines.push(`? `);
-      logLines.push(`! Emergency stop.`);
-      logLines.push(`Fatal error occurred, no output PDF file produced!`);
+    if (!/\\documentclass(\[[^\]]*\])?\{[^}]+\}/.test(mainContent)) {
+      errors.push({ file: mainFile, line: 1, message: 'Missing \\documentclass{...} declaration in main document.' });
+    }
+    if (!/\\begin\{document\}/.test(mainContent)) {
+      errors.push({ file: mainFile, line: 1, message: 'Missing \\begin{document} environment.' });
+    }
+    if (!/\\end\{document\}/.test(mainContent)) {
+      errors.push({ file: mainFile, line: mainContent.split('\n').length, message: 'Missing \\end{document} closing tag.' });
+    }
 
+    // Collect defined .bib keys and \label{} anchors across project
+    const bibKeys = new Set();
+    for (const [fName, content] of Object.entries(files)) {
+      if (!fName.endsWith('.bib') || typeof content !== 'string') continue;
+      for (const m of content.matchAll(/@\w+\s*\{\s*([^,\s]+)/g)) {
+        bibKeys.add(m[1].trim());
+      }
+    }
+
+    const definedLabels = new Set();
+    for (const [fName, content] of Object.entries(files)) {
+      if (!fName.endsWith('.tex') || typeof content !== 'string') continue;
+      for (const m of content.matchAll(/\\label\{([^}]+)\}/g)) {
+        definedLabels.add(m[1].trim());
+      }
+    }
+
+    // Scan each .tex file for unmatched environments, braces, missing \input, unresolved \cite/\ref
+    for (const [file, content] of Object.entries(files)) {
+      if (!file.endsWith('.tex') || typeof content !== 'string') continue;
+      const lines = content.split('\n');
+      const envStack = [];
+      let braceDepth = 0;
+
+      for (let i = 0; i < lines.length; i++) {
+        const lineNum = i + 1;
+        // Strip unescaped % comments
+        let code = '';
+        for (let c = 0; c < lines[i].length; c++) {
+          if (lines[i][c] === '%' && (c === 0 || lines[i][c - 1] !== '\\')) break;
+          code += lines[i][c];
+        }
+
+        // Track brace balance (ignoring \{ and \})
+        for (let c = 0; c < code.length; c++) {
+          if (code[c] === '\\' && (code[c + 1] === '{' || code[c + 1] === '}')) {
+            c++;
+            continue;
+          }
+          if (code[c] === '{') braceDepth++;
+          else if (code[c] === '}') braceDepth--;
+          if (braceDepth < 0) {
+            errors.push({ file, line: lineNum, message: 'Unexpected closing brace "}" without matching "{".' });
+            braceDepth = 0;
+          }
+        }
+
+        // Track \begin{env} and \end{env}
+        for (const m of code.matchAll(/\\(begin|end)\{([a-zA-Z0-9_*]+)\}/g)) {
+          const kind = m[1];
+          const env = m[2];
+          if (kind === 'begin') {
+            envStack.push({ env, line: lineNum });
+          } else {
+            const top = envStack.pop();
+            if (!top) {
+              errors.push({ file, line: lineNum, message: `\\end{${env}} has no matching \\begin{${env}}.` });
+            } else if (top.env !== env) {
+              errors.push({ file, line: lineNum, message: `\\begin{${top.env}} on line ${top.line} closed by \\end{${env}}.` });
+            }
+          }
+        }
+
+        // Check \input / \include files exist
+        for (const m of code.matchAll(/\\(?:input|include)\{([^}]+)\}/g)) {
+          let refFile = m[1].trim().replace(/^\.\//, '');
+          if (!refFile.endsWith('.tex')) refFile += '.tex';
+          if (!(refFile in files)) {
+            errors.push({ file, line: lineNum, message: `File \`${refFile}' not found.` });
+          }
+        }
+
+        // Check \cite{} keys against .bib
+        for (const m of code.matchAll(/\\(?:cite|citep|citet)\{([^}]+)\}/g)) {
+          for (const key of m[1].split(',').map(k => k.trim()).filter(Boolean)) {
+            if (!bibKeys.has(key)) {
+              warnings.push({ file, line: lineNum, message: `Citation \`${key}' undefined in bibliography.` });
+            }
+          }
+        }
+
+        // Check \ref{} / \eqref{} keys against \label{}
+        for (const m of code.matchAll(/\\(?:ref|eqref|autoref|pageref)\{([^}]+)\}/g)) {
+          const label = m[1].trim();
+          if (label && !definedLabels.has(label)) {
+            warnings.push({ file, line: lineNum, message: `Reference \`${label}' undefined.` });
+          }
+        }
+      }
+
+      if (braceDepth > 0) {
+        errors.push({ file, line: lines.length, message: `Unclosed "{" brace (${braceDepth} remaining at end of file).` });
+      }
+      if (envStack.length > 0) {
+        const unclosed = envStack[envStack.length - 1];
+        errors.push({ file, line: unclosed.line, message: `Environment \\begin{${unclosed.env}} is never closed.` });
+      }
+    }
+
+    return { errors, warnings };
+  }
+
+  async compileInBrowser(project) {
+    const files = project.files || {};
+    const mainFile = project.mainFile || 'main.tex';
+    const engineName = project.engine || 'pdflatex';
+    const logLines = [
+      `Latexleaf Browser Vector Engine (${engineName} layout mode)`,
+      `Main document: ./${mainFile}`
+    ];
+
+    const { errors, warnings } = this.validateProject(files, mainFile);
+
+    for (const file of Object.keys(files)) {
+      if (file.endsWith('.tex') && file !== mainFile) logLines.push(`(./${file})`);
+      if (file.endsWith('.bib')) logLines.push(`(./${file})`);
+    }
+
+    for (const warn of warnings) {
+      logLines.push(`(${warn.file}`);
+      logLines.push(`LaTeX Warning: ${warn.message} on input line ${warn.line}.`);
+    }
+
+    if (errors.length > 0) {
+      for (const err of errors) {
+        logLines.push(`(${err.file}`);
+        logLines.push(`! ${err.message}`);
+        logLines.push(`l.${err.line} ...`);
+      }
+      logLines.push(`! Fatal error occurred, no output PDF file produced.`);
       const rawLog = logLines.join('\n');
       return {
         success: false,
         pdfBlobUrl: null,
         synctexData: null,
         log: rawLog,
-        parsedLog: LogParser.parse(rawLog, simulatedError.file),
+        parsedLog: LogParser.parse(rawLog, mainFile),
         isServer: false
       };
     }
 
-    // Record processed files in log
-    for (const file of Object.keys(files)) {
-      if (file.endsWith('.tex') && file !== 'main.tex') {
-        logLines.push(`(./${file})`);
-      }
-    }
-    if (files['references.bib']) {
-      logLines.push(`(./references.bib)`);
-    }
-
-    // Generate dynamic vector PDF by reading the user's actual edited files
     const pdfBytes = await this.generateVectorAcademicPdf(project);
     let pdfBlobUrl = null;
     try {
       if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        pdfBlobUrl = URL.createObjectURL(blob);
+        pdfBlobUrl = URL.createObjectURL(new Blob([pdfBytes], { type: 'application/pdf' }));
       }
-    } catch (e) {
-      console.warn("Could not create Blob URL:", e);
-    }
+    } catch {}
 
-    logLines.push(`Output written on main.pdf (compiled dynamically).`);
-    logLines.push(`SyncTeX written on main.synctex.gz.`);
-    logLines.push(`Transcript written on main.log.`);
-
+    logLines.push(`Output written on ${mainFile.replace(/\.tex$/i, '.pdf')} (${pdfBytes.byteLength} bytes).`);
     const rawLog = logLines.join('\n');
-    const parsedLog = LogParser.parse(rawLog, 'main.tex');
 
     return {
       success: true,
-      pdfBytes: pdfBytes,
-      pdfBlobUrl: pdfBlobUrl,
+      pdfBytes,
+      pdfBlobUrl,
       synctexData: null,
       log: rawLog,
-      parsedLog: parsedLog,
+      parsedLog: LogParser.parse(rawLog, mainFile),
       isServer: false
     };
   }
@@ -192,16 +277,14 @@ export class CompilerClient {
     };
 
     const files = project.files;
-    const isIeee = (project.templateId || '').startsWith('ieee_');
-
-    // 1. Resolve entire document content by expanding \input{...} and \include{...}
-    const resolvedDoc = this.resolveDocumentContent(files);
-
-    // 2. Extract Title, Authors, Abstract, Keywords
+    const resolvedDoc = this.resolveDocumentContent(files, project.mainFile || 'main.tex');
     const metadata = this.extractMetadata(resolvedDoc.fullText, files);
+    const isTwoColumn = /\\documentclass\[[^\]]*twocolumn/i.test(resolvedDoc.fullText) ||
+                        /\{IEEEtran\}/i.test(resolvedDoc.fullText) ||
+                        /\{revtex4-2\}/i.test(resolvedDoc.fullText) ||
+                        (project.templateId || '').startsWith('ieee_');
 
-    // 3. Render according to layout style
-    if (isIeee) {
+    if (isTwoColumn) {
       await this.renderDynamicIeeeDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb });
     } else {
       await this.renderDynamicReportDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb });
@@ -210,11 +293,10 @@ export class CompilerClient {
     return await pdfDoc.save();
   }
 
-  // Recursively combine main.tex and all \input{} / \include{} subfiles
-  resolveDocumentContent(files) {
-    let mainContent = files['main.tex'] || '';
+  // Recursively combine mainFile and all \input{} / \include{} subfiles
+  resolveDocumentContent(files, mainFile = 'main.tex') {
+    let mainContent = files[mainFile] || files['main.tex'] || '';
     if (!mainContent) {
-      // Fallback: pick the first .tex file
       const firstTex = Object.keys(files).find(k => k.endsWith('.tex'));
       mainContent = firstTex ? files[firstTex] : '';
     }
@@ -1081,16 +1163,14 @@ export class CompilerClient {
         }
 
         if (!embedded) {
-          // Crisp vector IEEE schematic placeholder
           curPage.drawRectangle({
-            x: x + 4, y: y - 65, width: colWidth - 8, height: 60,
+            x: x + 4, y: y - 54, width: colWidth - 8, height: 48,
             color: rgb(0.97, 0.98, 0.99), borderColor: rgb(0.75, 0.8, 0.88), borderWidth: 0.8
           });
-          curPage.drawLine({ start: { x: x + 15, y: y - 35 }, end: { x: x + colWidth - 25, y: y - 35 }, thickness: 0.5, color: rgb(0.65, 0.72, 0.82) });
-          curPage.drawText("SYSTEM ARCHITECTURE & PIPELINE", {
-            x: x + 20, y: y - 31, size: 7, font: timesBold, color: rgb(0.3, 0.4, 0.55)
+          curPage.drawText(`Figure Asset: ${b.imagePath || 'unspecified'}`, {
+            x: x + 12, y: y - 34, size: 7.5, font: timesItalic, color: rgb(0.35, 0.42, 0.52)
           });
-          y -= 72;
+          y -= 62;
         }
 
         // Caption
@@ -1269,48 +1349,75 @@ export class CompilerClient {
       return p;
     };
 
-    // Page 1: Title Page (Reflecting user's exact title and author)
+    // Page 1: Dynamic Title Header (or Cover Page if report/book class)
+    const isBookOrReport = /\\documentclass(\[[^\]]*\])?\{(report|book)\}/i.test(resolvedDoc.fullText);
     const p1 = addReportPage();
-    p1.drawText("BANGLADESH UNIVERSITY OF BUSINESS AND TECHNOLOGY", {
-      x: 100, y: 760, size: 13, font: timesBold
-    });
-    p1.drawText("Department of Computer Science and Engineering", {
-      x: 165, y: 740, size: 11, font: timesRoman
-    });
 
-    const titleLines = this.wrapText(metadata.title || "Thesis Title", timesBold, 16, contentWidth);
-    let tY = 590;
-    for (const tl of titleLines) {
-      p1.drawText(tl, { x: margin, y: tY, size: 16, font: timesBold, color: rgb(0, 0, 0) });
-      tY -= 22;
+    if (isBookOrReport) {
+      const affMatch = resolvedDoc.fullText.match(/\\affiliation\{([^}]+)\}/i) ||
+                       resolvedDoc.fullText.match(/Department of[^\\\n]+/i);
+      const univName = affMatch ? this.cleanLatex(affMatch[1] || affMatch[0]) : '';
+      if (univName) {
+        p1.drawText(univName, { x: margin, y: 740, size: 12, font: timesBold, color: rgb(0.15, 0.15, 0.15) });
+      }
+
+      const titleLines = this.wrapText(metadata.title || 'Untitled Document', timesBold, 17, contentWidth);
+      let tY = 620;
+      for (const tl of titleLines) {
+        p1.drawText(tl, { x: margin, y: tY, size: 17, font: timesBold, color: rgb(0, 0, 0) });
+        tY -= 24;
+      }
+
+      if (metadata.authors) {
+        const authLines = this.wrapText(metadata.authors, timesRoman, 11.5, contentWidth);
+        let aY = Math.min(480, tY - 40);
+        for (const al of authLines) {
+          p1.drawText(al, { x: margin, y: aY, size: 11.5, font: timesRoman });
+          aY -= 16;
+        }
+      }
+
+      if (metadata.abstract) {
+        p1.drawText('Abstract', { x: margin, y: 310, size: 12, font: timesBold });
+        const absLines = this.wrapText(metadata.abstract, timesRoman, 10, contentWidth);
+        let absY = 290;
+        for (const al of absLines.slice(0, 12)) {
+          p1.drawText(al, { x: margin, y: absY, size: 10, font: timesRoman, color: rgb(0.15, 0.15, 0.15) });
+          absY -= 14;
+        }
+      }
+    } else {
+      let y = pageHeight - 72;
+      const titleLines = this.wrapText(metadata.title || 'Untitled Document', timesBold, 16, contentWidth);
+      for (const tl of titleLines) {
+        p1.drawText(tl, { x: margin, y, size: 16, font: timesBold, color: rgb(0, 0, 0) });
+        y -= 21;
+      }
+      if (metadata.authors) {
+        y -= 4;
+        const authLines = this.wrapText(metadata.authors, timesItalic, 11, contentWidth);
+        for (const al of authLines) {
+          p1.drawText(al, { x: margin, y, size: 11, font: timesItalic, color: rgb(0.2, 0.2, 0.2) });
+          y -= 15;
+        }
+      }
+      if (metadata.abstract) {
+        y -= 12;
+        p1.drawText('Abstract', { x: margin, y, size: 11, font: timesBold });
+        y -= 14;
+        const absLines = this.wrapText(metadata.abstract, timesRoman, 9.8, contentWidth);
+        for (const al of absLines) {
+          p1.drawText(al, { x: margin, y, size: 9.8, font: timesRoman, color: rgb(0.15, 0.15, 0.15) });
+          y -= 13.5;
+        }
+      }
     }
-
-    p1.drawText("A Project/Thesis Submitted in Partial Fulfillment of the Requirements", {
-      x: 120, y: 460, size: 11, font: timesItalic
-    });
-    p1.drawText("For the Degree of B.Sc. in Computer Science and Engineering", {
-      x: 135, y: 442, size: 11, font: timesBold
-    });
-
-    const authLines = this.wrapText(metadata.authors || "Abdul Halim", timesBold, 11, contentWidth);
-    let aY = 320;
-    for (const al of authLines) {
-      p1.drawText(al, { x: 170, y: aY, size: 11, font: timesBold });
-      aY -= 16;
-    }
-
-    p1.drawText("Supervised By: Prof. Dr. Academic Supervisor", {
-      x: 170, y: 220, size: 11, font: timesBold
-    });
-    p1.drawText("Department of CSE, BUBT", {
-      x: 230, y: 202, size: 10, font: timesRoman
-    });
 
     // Parse blocks from all chapters/sections with citations and images
     const blocks = this.parseDocumentBlocks(resolvedDoc.fullText, resolvedDoc.files);
 
-    let curPage = addReportPage(metadata.title);
-    let curY = pageHeight - 85;
+    let curPage = isBookOrReport ? addReportPage(metadata.title) : p1;
+    let curY = isBookOrReport ? pageHeight - 85 : Math.min(pageHeight - 280, pageHeight - 180);
     let eqCounter = 1;
     let tableCounter = 1;
     let figCounter = 1;
@@ -1396,21 +1503,21 @@ export class CompilerClient {
 
         if (!embedded) {
           curPage.drawRectangle({
-            x: margin + 20, y: curY - 80, width: contentWidth - 40, height: 75,
+            x: margin + 20, y: curY - 70, width: contentWidth - 40, height: 64,
             color: rgb(0.98, 0.99, 1.0), borderColor: rgb(0.78, 0.84, 0.92), borderWidth: 1
           });
-          curPage.drawText("SYSTEM ARCHITECTURE & BLOCK DIAGRAM", {
-            x: margin + 110, y: curY - 45, size: 10, font: timesBold, color: rgb(0.25, 0.35, 0.5)
+          curPage.drawText(`Figure Asset: ${b.imagePath || 'unspecified'}`, {
+            x: margin + 35, y: curY - 42, size: 9.5, font: timesItalic, color: rgb(0.3, 0.38, 0.48)
           });
-          curY -= 92;
+          curY -= 80;
         }
 
-        const cap = `Figure 3.${figCounter++}: ${b.caption}`;
-        curPage.drawText(cap, { x: margin + 30, y: curY, size: 9.5, font: timesItalic, color: rgb(0.15, 0.15, 0.15) });
+        const cap = `Figure ${figCounter++}: ${b.caption}`;
+        curPage.drawText(cap, { x: margin + 20, y: curY, size: 9.5, font: timesItalic, color: rgb(0.15, 0.15, 0.15) });
         curY -= 20;
       } else if (b.type === 'table') {
         curY -= 10;
-        const cap = `Table 4.${tableCounter++}: Experimental Results and Performance`;
+        const cap = `Table ${tableCounter++}: Data Summary`;
         curPage.drawText(cap, { x: margin + 20, y: curY, size: 9.5, font: timesBold });
         curY -= 12;
 
@@ -1467,6 +1574,48 @@ export class CompilerClient {
         }
       }
     }
+  }
+
+  // Real Submission Pre-Flight Validator
+  runPreflightChecks(project, pdfBytes = null) {
+    const files = project?.files || {};
+    const mainFile = project?.mainFile || 'main.tex';
+    const { errors, warnings } = this.validateProject(files, mainFile);
+    const resolved = this.resolveDocumentContent(files, mainFile);
+    const meta = this.extractMetadata(resolved.fullText, files);
+
+    const checks = [
+      {
+        label: `Main document (${mainFile}) syntax & environments`,
+        passed: errors.length === 0,
+        detail: errors.length === 0 ? 'No fatal LaTeX errors' : `${errors.length} error(s) found`
+      },
+      {
+        label: 'Manuscript title & author metadata',
+        passed: Boolean(meta.title && meta.title !== 'Document Title'),
+        detail: meta.title || 'Missing \\title{...}'
+      },
+      {
+        label: 'Abstract section present',
+        passed: Boolean(meta.abstract && meta.abstract.length > 20),
+        detail: meta.abstract ? `${meta.abstract.split(/\s+/).length} words` : 'No abstract found'
+      },
+      {
+        label: 'Citations & cross-references resolved',
+        passed: warnings.length === 0,
+        detail: warnings.length === 0 ? 'All \\cite and \\ref keys resolved' : `${warnings.length} unresolved reference(s)`
+      },
+      {
+        label: 'PDF output binary generated',
+        passed: Boolean(pdfBytes && pdfBytes.byteLength > 200),
+        detail: pdfBytes ? `${(pdfBytes.byteLength / 1024).toFixed(1)} KB compiled` : 'Compile PDF before submission'
+      }
+    ];
+
+    return {
+      allPassed: checks.every(c => c.passed),
+      checks
+    };
   }
 
   // Word-wrap utility function

@@ -1,4 +1,4 @@
-// Latexleaf Studio - Master Application Coordinator
+// Latexleaf Studio - Full-Stack Application Coordinator
 
 import { FileManager } from './file_manager.js';
 import { MonacoEditorManager } from './editor_monaco.js';
@@ -13,7 +13,7 @@ class LatexleafApp {
   constructor() {
     this.fileManager = new FileManager();
     this.syncTeX = new SyncTeXEngine();
-    this.compiler = new CompilerClient();
+    this.compiler = new CompilerClient('');
     this.auth = new AuthService();
     this.ai = new AICompositor({
       onApplyDiff: (newText) => this.handleApplyDiff(newText)
@@ -24,6 +24,9 @@ class LatexleafApp {
     this.autoCompile = false;
     this.autoCompileTimer = null;
     this.lastParsedLog = null;
+    this.lastPdfBytes = null;
+    this.presenceTimer = null;
+    this.onlineMembers = [];
     this.dom = {};
   }
 
@@ -33,18 +36,19 @@ class LatexleafApp {
     this.bindEvents();
     this.initTheme();
     this.loadSettings();
-    this.syncProjectTitleUi();
+    this.syncAiSettingsUi();
 
-    // Sync user profile info in popover
+    // Wait for auth check, then load server workspace (respecting ?project=<id> in URL)
+    await this.auth.readyPromise;
+    const urlParams = new URLSearchParams(window.location.search);
+    const requestedProject = urlParams.get('project');
+    await this.fileManager.initServerWorkspace(requestedProject, this.auth.token);
+
+    this.syncProjectTitleUi();
+    this.renderAuthUi(this.auth.currentUser);
     this.auth.onAuthStateChanged((user) => {
-      const nameEl = document.getElementById('popoverUserName');
-      const emailEl = document.getElementById('popoverUserEmail');
-      const tierEl = document.getElementById('popoverUserTier');
-      if (nameEl && user) nameEl.textContent = user.name || 'Academic Researcher';
-      if (emailEl && user) emailEl.textContent = user.email || 'researcher@stanford.edu';
-      if (tierEl && user) {
-        tierEl.textContent = user.isStudent ? '🎓 Student Pro' : 'Free Tier';
-      }
+      this.renderAuthUi(user);
+      this.connectProjectLiveSync();
     });
 
     // Initialize Monaco Editor
@@ -77,6 +81,7 @@ class LatexleafApp {
     this.editor.openFile(this.fileManager.activeFile, this.fileManager.getFile(this.fileManager.activeFile));
     this.updateWordCount();
     this.renderOutline();
+    this.connectProjectLiveSync();
 
     // Run initial compilation
     this.recompile(true);
@@ -98,6 +103,7 @@ class LatexleafApp {
       tabsBar: document.getElementById('tabsBar'),
       projectTitle: document.getElementById('projectTitle'),
       sidebarProjectName: document.getElementById('sidebarProjectName'),
+      saveStatusText: document.getElementById('saveStatusText'),
       recompileBtn: document.getElementById('recompileBtn'),
       recompileLabel: document.getElementById('recompileLabel'),
       compileTimeBadge: document.getElementById('compileTimeBadge'),
@@ -134,6 +140,9 @@ class LatexleafApp {
       templatesBtn: document.getElementById('templatesBtn'),
       templatesModal: document.getElementById('templatesModal'),
       closeTemplatesBtn: document.getElementById('closeTemplatesBtn'),
+      projectsBtn: document.getElementById('projectsBtn'),
+      projectsModal: document.getElementById('projectsModal'),
+      closeProjectsModalBtn: document.getElementById('closeProjectsModalBtn'),
       newFileBtn: document.getElementById('newFileBtn'),
       newFolderBtn: document.getElementById('newFolderBtn'),
       uploadBtn: document.getElementById('uploadBtn'),
@@ -215,27 +224,210 @@ class LatexleafApp {
     if (el) el.innerHTML = html;
   }
 
+  renderAuthUi(user) {
+    const nameEl = document.getElementById('popoverUserName');
+    const emailEl = document.getElementById('popoverUserEmail');
+    const tierEl = document.getElementById('popoverUserTier');
+    const authBtn = document.getElementById('popoverAuthBtn');
+    const revAuthor = document.getElementById('reviewAuthorInput');
+
+    if (user) {
+      if (nameEl) nameEl.textContent = user.name;
+      if (emailEl) emailEl.textContent = user.email;
+      if (tierEl) tierEl.textContent = user.isStudent ? '🎓 Student Pro' : 'Account';
+      if (authBtn) authBtn.textContent = '🚪 Sign Out';
+      if (revAuthor && !revAuthor.value) revAuthor.value = user.name;
+    } else {
+      if (nameEl) nameEl.textContent = 'Guest Session';
+      if (emailEl) emailEl.textContent = 'Not signed in';
+      if (tierEl) tierEl.textContent = 'Guest';
+      if (authBtn) authBtn.textContent = '🔐 Sign In / Create Account';
+    }
+  }
+
   syncProjectTitleUi() {
-    const name = this.fileManager.project?.name || 'Untitled.tex';
+    const proj = this.fileManager.project;
+    if (!proj) return;
+    const name = proj.name || 'Untitled.tex';
     if (this.dom.projectTitle) this.dom.projectTitle.value = name;
     if (this.dom.sidebarProjectName) this.dom.sidebarProjectName.textContent = name.replace(/\.tex$/i, '');
     const shareTitle = document.getElementById('shareModalTitle');
-    if (shareTitle) shareTitle.textContent = `Share Project — ${name}`;
+    if (shareTitle) shareTitle.textContent = `Share — ${name}`;
+    this.setActiveEngine(proj.engine || 'pdflatex', false);
+    this.updateShareModalUi();
+  }
+
+  connectProjectLiveSync() {
+    this.fileManager.connectLiveSync(this.auth.currentUser, {
+      onPresence: (members) => {
+        this.onlineMembers = members || [];
+        this.renderPresenceUi();
+      },
+      onRemoteUpdate: (data) => {
+        // Sync incoming collaborator edits without overwriting active cursor unnecessarily
+        this.renderFileTree();
+        this.renderTabs();
+        const curFile = this.fileManager.activeFile;
+        if (this.editor && data.files && typeof data.files[curFile] === 'string') {
+          if (this.editor.getValue() !== data.files[curFile]) {
+            this.editor.openFile(curFile, data.files[curFile]);
+          }
+        }
+        this.updateWordCount();
+        this.renderOutline();
+        if (document.getElementById('reviewModal')?.classList.contains('open')) {
+          this.populateReviewComments();
+        }
+        if (document.getElementById('historyModal')?.classList.contains('open')) {
+          this.populateHistoryList();
+        }
+        this.showToast('Workspace updated by collaborator');
+      },
+      onCollaboratorsUpdate: () => {
+        this.updateShareModalUi();
+      }
+    });
+  }
+
+  renderPresenceUi() {
+    const avatarsEl = document.getElementById('collabAvatarsBtn');
+    const headerEl = document.getElementById('collabPopoverHeader');
+    const listEl = document.getElementById('collabPopoverList');
+
+    const members = this.onlineMembers;
+    if (avatarsEl) {
+      avatarsEl.innerHTML = '';
+      members.slice(0, 4).forEach((m, idx) => {
+        const badge = document.createElement('div');
+        badge.className = `ol-avatar-circle ${idx === 0 ? 'av' : 'er'}`;
+        const initials = (m.name || 'U').split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase();
+        badge.textContent = initials || 'U';
+        badge.title = `${m.name} (${m.file}:${m.line})`;
+        avatarsEl.appendChild(badge);
+      });
+    }
+
+    if (headerEl) headerEl.textContent = `ONLINE SESSIONS (${members.length})`;
+    if (listEl) {
+      listEl.innerHTML = '';
+      if (members.length === 0) {
+        listEl.innerHTML = '<div class="modal-subtitle-muted" style="padding:6px;">No active sessions</div>';
+        return;
+      }
+      members.forEach(m => {
+        const isSelf = m.clientId === this.fileManager.clientId;
+        const row = document.createElement('div');
+        row.className = 'context-item collab-jump-item';
+        row.innerHTML = `
+          <span class="green-status-dot"></span>
+          <div>
+            <div class="collab-member-name">${this.escapeHtml(m.name)}${isSelf ? ' (You)' : ''}</div>
+            <div class="collab-member-meta">${this.escapeHtml(m.file)}:${m.line}</div>
+          </div>
+        `;
+        row.addEventListener('click', () => {
+          this.closeAllPopovers();
+          this.fileManager.setActiveFile(m.file);
+          setTimeout(() => this.editor?.jumpToLine(m.line), 60);
+        });
+        listEl.appendChild(row);
+      });
+    }
   }
 
   bindEvents() {
-    // Project title rename & template picker caret
+    // Project title rename
     this.dom.projectTitle?.addEventListener('change', () => {
       const nextName = this.dom.projectTitle.value.trim() || 'Untitled.tex';
       this.fileManager.project.name = nextName;
-      this.fileManager.save();
+      this.fileManager.save(true);
       this.syncProjectTitleUi();
       this.showToast('Project title updated');
     });
 
-    document.getElementById('projectTitleWrap')?.addEventListener('click', (e) => {
-      if (e.target.tagName !== 'INPUT') {
-        this.dom.templatesModal?.classList.add('open');
+    // Projects Modal
+    const openProjects = () => this.openProjectsModal();
+    this.dom.projectsBtn?.addEventListener('click', openProjects);
+    document.getElementById('menuProjectsBtn')?.addEventListener('click', () => {
+      this.closeProjectMenu();
+      openProjects();
+    });
+    this.dom.closeProjectsModalBtn?.addEventListener('click', () => {
+      this.dom.projectsModal?.classList.remove('open');
+    });
+    document.getElementById('createProjectConfirmBtn')?.addEventListener('click', async () => {
+      const nameInput = document.getElementById('newProjectNameInput');
+      const tmplSelect = document.getElementById('newProjectTemplateSelect');
+      const customName = nameInput?.value.trim() || '';
+      const tmplKey = tmplSelect?.value || 'blank';
+      try {
+        this.editor?.clearModels();
+        await this.fileManager.createFromTemplate(tmplKey, customName, this.auth.token);
+        if (nameInput) nameInput.value = '';
+        this.dom.projectsModal?.classList.remove('open');
+        this.syncProjectTitleUi();
+        this.connectProjectLiveSync();
+        this.recompile();
+        this.showToast(`Created project "${this.fileManager.project.name}"`, 'success');
+      } catch (err) {
+        this.showToast(err.message, 'error');
+      }
+    });
+
+    // Auth Modal & Profile
+    const authModal = document.getElementById('authModal');
+    const studioTabLogin = document.getElementById('studioTabLoginBtn');
+    const studioTabSignup = document.getElementById('studioTabSignupBtn');
+    const studioLoginForm = document.getElementById('studioLoginForm');
+    const studioSignupForm = document.getElementById('studioSignupForm');
+
+    document.getElementById('popoverAuthBtn')?.addEventListener('click', async () => {
+      this.closeAllPopovers();
+      if (this.auth.currentUser) {
+        await this.auth.logout();
+        this.showToast('Signed out');
+      } else {
+        authModal?.classList.add('open');
+      }
+    });
+    document.getElementById('closeAuthModalBtn')?.addEventListener('click', () => {
+      authModal?.classList.remove('open');
+    });
+    studioTabLogin?.addEventListener('click', () => {
+      studioTabLogin.classList.add('active');
+      studioTabSignup?.classList.remove('active');
+      if (studioLoginForm) studioLoginForm.style.display = 'block';
+      if (studioSignupForm) studioSignupForm.style.display = 'none';
+    });
+    studioTabSignup?.addEventListener('click', () => {
+      studioTabSignup.classList.add('active');
+      studioTabLogin?.classList.remove('active');
+      if (studioLoginForm) studioLoginForm.style.display = 'none';
+      if (studioSignupForm) studioSignupForm.style.display = 'block';
+    });
+    studioLoginForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('studioLoginEmail')?.value || '';
+      const pass = document.getElementById('studioLoginPassword')?.value || '';
+      const res = await this.auth.login(email, pass);
+      if (res.success) {
+        authModal?.classList.remove('open');
+        this.showToast(`Signed in as ${res.user.name}`, 'success');
+      } else {
+        this.showToast(res.message, 'error');
+      }
+    });
+    studioSignupForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('studioSignupName')?.value || '';
+      const email = document.getElementById('studioSignupEmail')?.value || '';
+      const pass = document.getElementById('studioSignupPassword')?.value || '';
+      const res = await this.auth.signup(name, email, pass);
+      if (res.success) {
+        authModal?.classList.remove('open');
+        this.showToast(`Account created (${res.user.tier})`, 'success');
+      } else {
+        this.showToast(res.message, 'error');
       }
     });
 
@@ -245,15 +437,13 @@ class LatexleafApp {
     this.dom.downloadPdfBtn?.addEventListener('click', () => {
       const name = (this.fileManager.project.name || 'document').replace(/\s+/g, '_') + '.pdf';
       this.pdfViewer.download(name);
-      this.showToast(`Downloading ${name}`);
     });
 
     this.dom.downloadSourceBtn?.addEventListener('click', () => {
-      this.fileManager.exportZip();
+      this.fileManager.exportZip({ suffix: 'source' });
       this.showToast('Project source exported (.zip)');
     });
 
-    // SyncTeX Forward Jump
     this.dom.jumpToPdfBtn?.addEventListener('click', () => {
       if (this.editor?.editor) {
         const pos = this.editor.editor.getPosition();
@@ -261,19 +451,17 @@ class LatexleafApp {
       }
     });
 
-    // Theme Toggles (Topbar + Profile Popover)
+    // Theme Toggles
     this.dom.themeToggleBtn?.addEventListener('click', () => this.toggleTheme());
     this.dom.popoverThemeToggle?.addEventListener('click', () => {
       this.closeAllPopovers();
       this.toggleTheme();
     });
 
-    // Layout buttons
     document.querySelectorAll('[data-layout]').forEach(btn => {
       btn.addEventListener('click', () => this.setLayout(btn.dataset.layout));
     });
 
-    // Split Gutters
     this.setupGutters();
 
     // PDF Zoom & Nav Controls
@@ -314,7 +502,7 @@ class LatexleafApp {
     this.dom.pdfFullscreenBtn?.addEventListener('click', () => {
       const active = this.pdfViewer.toggleFullscreen(this.dom.panePdf);
       this.dom.pdfFullscreenBtn.classList.toggle('active', active);
-      this.showToast(active ? 'Entered Fullscreen Preview (Press Esc to exit)' : 'Exited Fullscreen');
+      this.showToast(active ? 'Fullscreen preview (Esc to exit)' : 'Exited fullscreen');
     });
 
     // PDF Search & Print
@@ -354,9 +542,7 @@ class LatexleafApp {
       });
     }
 
-    document.getElementById('printPdfBtn')?.addEventListener('click', () => {
-      this.pdfViewer.print();
-    });
+    document.getElementById('printPdfBtn')?.addEventListener('click', () => this.pdfViewer.print());
 
     // Quick LaTeX Formatting Toolbar
     document.querySelectorAll('[data-qb]').forEach(btn => {
@@ -372,8 +558,8 @@ class LatexleafApp {
           case 'equation': this.editor.insertSnippet('\\begin{equation}\n\t${1:y = f(x)}\n\t\\label{eq:${2:label}}\n\\end{equation}\n'); break;
           case 'cite': this.editor.insertSnippet('\\cite{${1:key}}'); break;
           case 'ref': this.editor.insertSnippet('\\ref{${1:label}}'); break;
-          case 'table': this.editor.insertSnippet('\\begin{table}[htbp]\n\\centering\n\\caption{${1:Table caption}}\n\\label{tab:${2:label}}\n\\begin{tabular}{lcc}\n\\toprule\n\\textbf{Metric} & \\textbf{Baseline} & \\textbf{Ours} \\\\\n\\midrule\nAccuracy & 89.2\\% & 94.7\\% \\\\\n\\bottomrule\n\\end{tabular}\n\\end{table}\n'); break;
-          case 'figure': this.editor.insertSnippet('\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.85\\linewidth]{${1:figures/model.png}}\n\\caption{${2:Proposed architecture and system pipeline.}}\n\\label{fig:${3:label}}\n\\end{figure}\n'); break;
+          case 'table': this.editor.insertSnippet('\\begin{table}[htbp]\n\\centering\n\\caption{${1:Table caption}}\n\\label{tab:${2:label}}\n\\begin{tabular}{lcc}\n\\toprule\n\\textbf{Column 1} & \\textbf{Column 2} & \\textbf{Column 3} \\\\\n\\midrule\n & & \\\\\n\\bottomrule\n\\end{tabular}\n\\end{table}\n'); break;
+          case 'figure': this.editor.insertSnippet('\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.85\\linewidth]{${1:figures/image.png}}\n\\caption{${2:Figure caption}}\n\\label{fig:${3:label}}\n\\end{figure}\n'); break;
         }
       });
     });
@@ -384,7 +570,6 @@ class LatexleafApp {
         const titleSnippet = val.charAt(0).toUpperCase() + val.slice(1);
         this.editor.insertSnippet(`\\${val}{\${1:${titleSnippet} Title}}\n\\label{${val.slice(0, 3)}:\${2:label}}\n`);
         e.target.value = '';
-        this.showToast(`Inserted \\${val}`);
       }
     });
 
@@ -402,9 +587,9 @@ class LatexleafApp {
       e.stopPropagation();
       const raw = this.lastParsedLog?.raw || 'No compilation log data available.';
       navigator.clipboard.writeText(raw).then(() => {
-        this.showToast('LaTeX compilation log copied to clipboard');
+        this.showToast('Compilation log copied');
       }).catch(() => {
-        this.showToast('Failed to copy to clipboard', 'error');
+        this.showToast('Failed to copy log', 'error');
       });
     });
 
@@ -426,12 +611,31 @@ class LatexleafApp {
       this.showToast('Log drawer cleared');
     });
 
-    // AI Drawer & Monaco Diff Modal
+    // AI Drawer & Live LLM Settings
     this.dom.aiToggleBtn?.addEventListener('click', () => {
+      this.syncAiSettingsUi();
       this.dom.aiDrawer?.classList.toggle('open');
     });
     this.dom.aiCloseBtn?.addEventListener('click', () => {
       this.dom.aiDrawer?.classList.remove('open');
+    });
+
+    document.getElementById('aiSaveKeyBtn')?.addEventListener('click', () => {
+      const provider = document.getElementById('aiProviderSelect')?.value || 'gemini';
+      const apiKey = document.getElementById('aiApiKeyInput')?.value || '';
+      const model = document.getElementById('aiModelInput')?.value || '';
+      this.ai.saveSettings({ provider, apiKey, model });
+      this.syncAiSettingsUi();
+      this.showToast(apiKey.trim() ? `Saved ${provider} API key` : 'Cleared API key', 'success');
+    });
+
+    document.getElementById('aiRunCustomBtn')?.addEventListener('click', () => {
+      const promptText = document.getElementById('aiCustomPrompt')?.value.trim() || '';
+      if (!promptText) {
+        this.showToast('Enter an instruction for the AI assistant', 'error');
+        return;
+      }
+      this.triggerAiAction('custom', promptText);
     });
 
     document.querySelectorAll('[data-ai-action]').forEach(card => {
@@ -440,7 +644,7 @@ class LatexleafApp {
 
     this.dom.diffAcceptBtn?.addEventListener('click', () => {
       this.ai.acceptDiff(this.dom.diffModal);
-      this.showToast('Changes applied from Monaco Diff');
+      this.showToast('Changes applied from Monaco Diff', 'success');
       if (this.autoCompile) this.recompile();
     });
     this.dom.diffRejectBtn?.addEventListener('click', () => {
@@ -449,12 +653,8 @@ class LatexleafApp {
     });
 
     // Templates Modal
-    this.dom.templatesBtn?.addEventListener('click', () => {
-      this.dom.templatesModal?.classList.add('open');
-    });
-    this.dom.closeTemplatesBtn?.addEventListener('click', () => {
-      this.dom.templatesModal?.classList.remove('open');
-    });
+    this.dom.templatesBtn?.addEventListener('click', () => this.dom.templatesModal?.classList.add('open'));
+    this.dom.closeTemplatesBtn?.addEventListener('click', () => this.dom.templatesModal?.classList.remove('open'));
     document.querySelectorAll('[data-template-key]').forEach(card => {
       card.addEventListener('click', () => {
         this.loadTemplate(card.dataset.templateKey);
@@ -463,12 +663,8 @@ class LatexleafApp {
     });
 
     // Settings Modal
-    this.dom.settingsBtn?.addEventListener('click', () => {
-      this.dom.settingsModal?.classList.add('open');
-    });
-    this.dom.closeSettingsBtn?.addEventListener('click', () => {
-      this.dom.settingsModal?.classList.remove('open');
-    });
+    this.dom.settingsBtn?.addEventListener('click', () => this.dom.settingsModal?.classList.add('open'));
+    this.dom.closeSettingsBtn?.addEventListener('click', () => this.dom.settingsModal?.classList.remove('open'));
     this.dom.saveSettingsBtn?.addEventListener('click', () => {
       this.applySettings();
       this.dom.settingsModal?.classList.remove('open');
@@ -495,7 +691,6 @@ class LatexleafApp {
     this.dom.shortcutsBtn?.addEventListener('click', () => this.dom.shortcutsModal?.classList.add('open'));
     this.dom.closeShortcutsBtn?.addEventListener('click', () => this.dom.shortcutsModal?.classList.remove('open'));
 
-    // Context Menu & Drag-and-Drop Upload
     this.setupContextMenu();
     this.setupDragAndDrop();
 
@@ -568,9 +763,9 @@ class LatexleafApp {
         this.dom.jumpToPdfBtn?.click();
       } else if (isCtrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        this.fileManager.save();
-        this.setStatus('Project saved locally.');
-        this.showToast('Project saved locally');
+        this.fileManager.save(true);
+        this.setStatus('Saved.');
+        this.showToast('Project saved');
         if (this.autoCompile) this.recompile();
       } else if (isCtrl && e.key.toLowerCase() === 'd') {
         e.preventDefault();
@@ -584,7 +779,6 @@ class LatexleafApp {
       }
     });
 
-    // Close modals when clicking overlay backdrop
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
       overlay.addEventListener('click', (e) => {
         if (e.target === overlay) {
@@ -607,15 +801,8 @@ class LatexleafApp {
         recompileMenu.style.display = isOpen ? 'none' : 'block';
       });
 
-      document.getElementById('menuFastDraftBtn')?.addEventListener('click', () => {
-        recompileMenu.style.display = 'none';
-        this.showToast('Fast Draft Mode: Compiling preview...');
-        this.recompile();
-      });
-
       document.getElementById('menuClearCacheBtn')?.addEventListener('click', () => {
         recompileMenu.style.display = 'none';
-        this.showToast('Cache cleared. Recompiling...');
         this.recompile();
       });
 
@@ -625,23 +812,22 @@ class LatexleafApp {
         menuAutoCheck.addEventListener('change', () => {
           this.autoCompile = menuAutoCheck.checked;
           this.saveSettingsToStorage();
-          this.showToast(this.autoCompile ? 'Auto-compile on type enabled' : 'Auto-compile disabled');
+          this.showToast(this.autoCompile ? 'Auto-compile enabled' : 'Auto-compile disabled');
         });
       }
 
       const menuEngine = document.getElementById('menuEngineSelect');
       if (menuEngine) {
-        menuEngine.value = this.fileManager.project.engine || 'pdflatex';
-        menuEngine.addEventListener('change', () => {
-          this.setActiveEngine(menuEngine.value, true);
-        });
+        menuEngine.value = this.fileManager.project?.engine || 'pdflatex';
+        menuEngine.addEventListener('change', () => this.setActiveEngine(menuEngine.value, true));
       }
     }
 
-    // Share Modal
+    // Share Modal (Real Server Collaborators)
     const shareModal = document.getElementById('shareModal');
     document.getElementById('shareBtn')?.addEventListener('click', () => {
       this.closeAllPopovers();
+      this.updateShareModalUi();
       shareModal?.classList.add('open');
     });
     document.getElementById('closeShareModalBtn')?.addEventListener('click', () => {
@@ -651,60 +837,53 @@ class LatexleafApp {
       const linkInput = document.getElementById('shareLinkInput');
       if (linkInput) {
         navigator.clipboard.writeText(linkInput.value).then(() => {
-          this.showToast('Collaborator link copied to clipboard');
+          this.showToast('Share link copied to clipboard', 'success');
         }).catch(() => {
-          this.showToast('Link copied: ' + linkInput.value);
+          this.showToast('Copy failed; please copy from input box', 'error');
         });
       }
     });
-    document.getElementById('sendInviteBtn')?.addEventListener('click', () => {
+    document.getElementById('sendInviteBtn')?.addEventListener('click', async () => {
       const emailInput = document.getElementById('inviteEmailInput');
       const roleSelect = document.getElementById('inviteRoleSelect');
       const email = emailInput ? emailInput.value.trim() : '';
       if (!email || !email.includes('@')) {
-        this.showToast('Please enter a valid collaborator email address', 'error');
+        this.showToast('Enter a valid collaborator email address', 'error');
         return;
       }
-      const role = roleSelect ? roleSelect.value : 'edit';
-      const list = document.getElementById('collabMembersList');
-      if (list) {
-        const row = document.createElement('div');
-        row.className = 'collab-member-row';
-        const initials = this.escapeHtml(email.slice(0, 2).toUpperCase());
-        const safeEmail = this.escapeHtml(email);
-        row.innerHTML = `
-          <div class="collab-member-info">
-            <div class="ol-avatar-circle" style="background:#8b5cf6; color:#fff;">${initials}</div>
-            <div>
-              <div class="collab-member-name">${safeEmail}</div>
-              <div class="collab-member-meta">Invited Collaborator</div>
-            </div>
-          </div>
-          <span class="collab-role-tag ${role === 'edit' ? 'edit' : ''}">${role === 'edit' ? 'Can edit' : 'Read-only'}</span>
-        `;
-        list.appendChild(row);
+      try {
+        await this.fileManager.addCollaborator(email, roleSelect?.value || 'edit');
+        this.updateShareModalUi();
+        if (emailInput) emailInput.value = '';
+        this.showToast(`Added ${email} to project`, 'success');
+      } catch (err) {
+        this.showToast(err.message, 'error');
       }
-      this.showToast(`Invitation added for ${email}`);
-      if (emailInput) emailInput.value = '';
     });
 
-    // Submit Modal
+    // Submit & Pre-Flight Modal
     const submitModal = document.getElementById('submitModal');
+    const preflightBox = document.getElementById('preflightResultsBox');
     document.getElementById('closeSubmitModalBtn')?.addEventListener('click', () => {
       submitModal?.classList.remove('open');
     });
     document.getElementById('submitArxivCard')?.addEventListener('click', () => {
-      this.fileManager.exportZip();
-      this.showToast('arXiv source bundle (.zip) downloaded', 'success');
-      submitModal?.classList.remove('open');
+      this.fileManager.exportZip({ stripComments: true, suffix: 'arxiv_clean' });
+      this.showToast('Comment-stripped arXiv bundle (.zip) downloaded', 'success');
     });
     document.getElementById('submitIeeeCard')?.addEventListener('click', () => {
-      this.showToast('IEEE PDF eXpress check passed (PDF geometry & fonts valid)', 'success');
+      const report = this.compiler.runPreflightChecks(this.fileManager.project, this.lastPdfBytes);
+      this.renderPreflightReport(preflightBox, report);
+      this.showToast(
+        report.allPassed ? 'Pre-flight check passed!' : 'Pre-flight check found items to review',
+        report.allPassed ? 'success' : 'info'
+      );
     });
     document.getElementById('submitBubtCard')?.addEventListener('click', () => {
-      this.fileManager.exportZip();
-      this.showToast('BUBT Institutional Thesis Archive package exported (.zip)', 'success');
-      submitModal?.classList.remove('open');
+      const report = this.compiler.runPreflightChecks(this.fileManager.project, this.lastPdfBytes);
+      this.renderPreflightReport(preflightBox, report);
+      this.fileManager.exportZip({ stripComments: false, suffix: 'archive_bundle' });
+      this.showToast('Complete source archive (.zip) downloaded', 'success');
     });
 
     // Profile Popover
@@ -731,8 +910,8 @@ class LatexleafApp {
       });
     }
 
-    // Collaborators Popover
-    const collabAvatars = document.querySelector('.ol-collab-avatars');
+    // Collaborators Presence Popover
+    const collabAvatars = document.getElementById('collabAvatarsBtn');
     const collabPopover = document.getElementById('collabPopover');
     if (collabAvatars && collabPopover) {
       collabAvatars.addEventListener('click', (e) => {
@@ -741,33 +920,13 @@ class LatexleafApp {
         this.closeAllPopovers();
         collabPopover.style.display = isOpen ? 'none' : 'block';
       });
-
-      collabPopover.querySelectorAll('[data-collab]').forEach(card => {
-        card.addEventListener('click', () => {
-          this.closeAllPopovers();
-          const role = card.dataset.collab;
-          if (role === 'thorne') {
-            const targetFile = this.fileManager.getFile('sections/thresholds.tex')
-              ? 'sections/thresholds.tex'
-              : this.fileManager.activeFile;
-            this.fileManager.setActiveFile(targetFile);
-            setTimeout(() => {
-              this.editor.jumpToLine(44);
-              this.showToast(`Jumped to ${targetFile}:44`);
-            }, 60);
-          } else if (role === 'chen') {
-            this.pdfViewer.scrollToPageAndHighlight(1);
-            this.showToast('Aligned viewport with S. V. Chen');
-          }
-        });
-      });
     }
 
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.ol-floating-menu') &&
           !e.target.closest('#recompileCaret') &&
           !e.target.closest('#profileAvatarBtn') &&
-          !e.target.closest('.ol-collab-avatars')) {
+          !e.target.closest('#collabAvatarsBtn')) {
         this.closeAllPopovers();
       }
     });
@@ -795,9 +954,10 @@ class LatexleafApp {
       this.activateEditorNavTab();
     });
     document.getElementById('createCheckpointBtn')?.addEventListener('click', () => {
-      this.fileManager.createSnapshot(`Manual Snapshot (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`);
+      const author = this.auth.currentUser?.name || 'Workspace Owner';
+      this.fileManager.createSnapshot(`Snapshot (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`, author);
       this.populateHistoryList();
-      this.showToast('New version snapshot created');
+      this.showToast('Version snapshot created');
     });
 
     // Review Modal
@@ -808,7 +968,7 @@ class LatexleafApp {
     document.getElementById('postReviewCommentBtn')?.addEventListener('click', () => {
       const file = document.getElementById('reviewFileInput')?.value || this.fileManager.activeFile;
       const line = document.getElementById('reviewLineInput')?.value || 1;
-      const author = document.getElementById('reviewAuthorInput')?.value || 'Abdul Halim';
+      const author = document.getElementById('reviewAuthorInput')?.value.trim() || this.auth.currentUser?.name || 'Reviewer';
       const text = document.getElementById('reviewTextInput')?.value.trim();
       if (!text) {
         this.showToast('Please enter comment text', 'error');
@@ -836,6 +996,11 @@ class LatexleafApp {
       sel.innerHTML = files.map(f => `<option value="${this.escapeHtml(f)}" ${f === curMain ? 'selected' : ''}>${this.escapeHtml(f)}</option>`).join('');
     };
 
+    this.closeProjectMenu = () => {
+      projectMenuDrawer?.classList.remove('open');
+      if (menuDrawerBackdrop) menuDrawerBackdrop.style.display = 'none';
+    };
+
     const openProjectMenu = () => {
       projectMenuDrawer?.classList.add('open');
       if (menuDrawerBackdrop) menuDrawerBackdrop.style.display = 'block';
@@ -843,61 +1008,42 @@ class LatexleafApp {
       updateMainDocSelect();
     };
 
-    const closeProjectMenu = () => {
-      projectMenuDrawer?.classList.remove('open');
-      if (menuDrawerBackdrop) menuDrawerBackdrop.style.display = 'none';
-    };
-
     projectMenuBtn?.addEventListener('click', openProjectMenu);
     logoBtn?.addEventListener('click', openProjectMenu);
-    closeMenuDrawerBtn?.addEventListener('click', closeProjectMenu);
-    menuDrawerBackdrop?.addEventListener('click', closeProjectMenu);
+    closeMenuDrawerBtn?.addEventListener('click', this.closeProjectMenu);
+    menuDrawerBackdrop?.addEventListener('click', this.closeProjectMenu);
 
     document.getElementById('menuDownloadPdfBtn')?.addEventListener('click', () => {
-      closeProjectMenu();
+      this.closeProjectMenu();
       this.dom.downloadPdfBtn?.click();
     });
     document.getElementById('menuDownloadZipBtn')?.addEventListener('click', () => {
-      closeProjectMenu();
-      this.fileManager.exportZip();
+      this.closeProjectMenu();
+      this.fileManager.exportZip({ suffix: 'source' });
       this.showToast('Project source exported (.zip)');
     });
     document.getElementById('menuSubmitPackageBtn')?.addEventListener('click', () => {
-      closeProjectMenu();
+      this.closeProjectMenu();
+      if (preflightBox) preflightBox.style.display = 'none';
       submitModal?.classList.add('open');
     });
 
     document.getElementById('drawerCompilerSelect')?.addEventListener('change', (e) => {
       this.setActiveEngine(e.target.value, true);
     });
-    document.getElementById('drawerTexLiveSelect')?.addEventListener('change', (e) => {
-      if (this.fileManager.project) {
-        this.fileManager.project.texLive = e.target.value;
-        this.fileManager.save();
-      }
-      this.showToast(`TeX Live version set to ${e.target.value}`);
-    });
     document.getElementById('drawerMainDocSelect')?.addEventListener('change', (e) => {
       if (this.fileManager.project) {
         this.fileManager.project.mainFile = e.target.value;
-        this.fileManager.save();
+        this.fileManager.save(true);
       }
       this.showToast(`Main entry document set to ${e.target.value}`);
       this.recompile();
     });
-    document.getElementById('drawerSpellSelect')?.addEventListener('change', (e) => {
-      if (this.fileManager.project) {
-        this.fileManager.project.spellLang = e.target.value;
-        this.fileManager.save();
-      }
-      this.showToast(`Spell check language set to ${e.target.options[e.target.selectedIndex].text}`);
-    });
     document.getElementById('drawerThemeSelect')?.addEventListener('change', (e) => {
       this.applyTheme(e.target.value === 'dark');
-      this.showToast(`Theme updated: ${e.target.value === 'dark' ? 'Dark' : 'Light'}`);
     });
 
-    // Sidebar View Switcher (Files vs Outline)
+    // Sidebar View Switcher
     const tabFiles = document.getElementById('sidebarTabFiles');
     const tabOutline = document.getElementById('sidebarTabOutline');
     const filesView = document.getElementById('sidebarFilesView');
@@ -927,22 +1073,16 @@ class LatexleafApp {
       const pane = this.dom.paneFiles;
       if (pane) {
         pane.classList.toggle('collapsed');
-        const isCollapsed = pane.classList.contains('collapsed');
-        this.showToast(isCollapsed ? 'File tree collapsed' : 'File tree expanded');
-        if (this.editor?.editor) {
-          setTimeout(() => this.editor.editor.layout(), 150);
-        }
+        if (this.editor?.editor) setTimeout(() => this.editor.editor.layout(), 150);
       }
     });
 
-    // Filter Files Input
     const filterInput = document.getElementById('filterFilesInput');
     if (filterInput) {
       filterInput.addEventListener('input', (e) => {
         const q = e.target.value.toLowerCase().trim();
         document.querySelectorAll('#fileTreeList li.file-item').forEach(item => {
-          const txt = item.textContent.toLowerCase();
-          item.style.display = (!q || txt.includes(q)) ? '' : 'none';
+          item.style.display = (!q || item.textContent.toLowerCase().includes(q)) ? '' : 'none';
         });
       });
       filterInput.addEventListener('keydown', (e) => {
@@ -964,19 +1104,18 @@ class LatexleafApp {
     const closeLogsDrawerBtn = document.getElementById('closeLogsDrawerBtn');
     const logsDrawer = document.getElementById('olLogsDrawer');
 
-    if (toggleLogsBtn && logsDrawer) {
-      toggleLogsBtn.addEventListener('click', () => {
-        const isCollapsed = logsDrawer.classList.contains('collapsed') || logsDrawer.style.display === 'none';
-        if (isCollapsed) {
-          logsDrawer.classList.remove('collapsed');
-          logsDrawer.style.display = 'flex';
-          this.renderDrawerTab(tabRaw?.classList.contains('active') ? 'raw' : 'errors');
-        } else {
-          logsDrawer.classList.add('collapsed');
-          logsDrawer.style.display = 'none';
-        }
-      });
-    }
+    toggleLogsBtn?.addEventListener('click', () => {
+      if (!logsDrawer) return;
+      const isCollapsed = logsDrawer.classList.contains('collapsed') || logsDrawer.style.display === 'none';
+      if (isCollapsed) {
+        logsDrawer.classList.remove('collapsed');
+        logsDrawer.style.display = 'flex';
+        this.renderDrawerTab(tabRaw?.classList.contains('active') ? 'raw' : 'errors');
+      } else {
+        logsDrawer.classList.add('collapsed');
+        logsDrawer.style.display = 'none';
+      }
+    });
 
     closeLogsDrawerBtn?.addEventListener('click', () => {
       logsDrawer?.classList.add('collapsed');
@@ -995,19 +1134,201 @@ class LatexleafApp {
       this.renderDrawerTab('raw');
     });
 
-    // FileManager Event Listeners
+    // FileManager Events
     this.fileManager.on('onTreeChanged', () => {
       this.renderFileTree();
       this.updateWordCount();
     });
     this.fileManager.on('onTabsChanged', () => this.renderTabs());
     this.fileManager.on('onActiveFileChanged', ({ path, content }) => {
-      this.editor.openFile(path, content);
+      this.editor?.openFile(path, content);
       this.renderTabs();
       this.renderFileTree();
       this.updateWordCount();
       this.renderOutline();
     });
+  }
+
+  async openProjectsModal() {
+    this.dom.projectsModal?.classList.add('open');
+    const container = document.getElementById('projectsListContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="modal-subtitle-muted">Loading projects...</div>';
+
+    try {
+      const projects = await this.fileManager.listProjects();
+      container.innerHTML = '';
+
+      if (projects.length === 0) {
+        container.innerHTML = '<div class="modal-subtitle-muted">No projects saved yet. Create one above.</div>';
+        return;
+      }
+
+      projects.forEach(p => {
+        const isCurrent = p.id === this.fileManager.project?.id;
+        const card = document.createElement('div');
+        card.className = `project-list-card ${isCurrent ? 'active' : ''}`;
+        const updatedStr = new Date(p.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        card.innerHTML = `
+          <div>
+            <div class="collab-member-name">${this.escapeHtml(p.name)} ${isCurrent ? '<span class="status-pill-green">Active</span>' : ''}</div>
+            <div class="collab-member-meta">${p.fileCount} files · Engine: ${this.escapeHtml(p.engine)} · Updated ${this.escapeHtml(updatedStr)}</div>
+          </div>
+          <div class="inline-input-row">
+            ${!isCurrent ? '<button class="btn-accept-diff open-proj-btn" style="height:28px; font-size:12px; padding:0 12px;">Open</button>' : ''}
+            ${projects.length > 1 ? '<button class="btn-cancel del-proj-btn" style="height:28px; font-size:12px; padding:0 10px; color:var(--danger);">Delete</button>' : ''}
+          </div>
+        `;
+
+        card.querySelector('.open-proj-btn')?.addEventListener('click', async () => {
+          this.editor?.clearModels();
+          await this.fileManager.switchProject(p.id);
+          this.dom.projectsModal?.classList.remove('open');
+          this.syncProjectTitleUi();
+          this.connectProjectLiveSync();
+          this.recompile();
+          this.showToast(`Switched to ${p.name}`);
+        });
+
+        card.querySelector('.del-proj-btn')?.addEventListener('click', () => {
+          this.showConfirmModal({
+            title: 'Delete Project',
+            message: `Permanently delete project "${p.name}" from the server?`,
+            okText: 'Delete',
+            isDanger: true,
+            onConfirm: async () => {
+              await this.fileManager.deleteProjectOnServer(p.id);
+              if (isCurrent) {
+                const remaining = (await this.fileManager.listProjects())[0];
+                if (remaining) {
+                  this.editor?.clearModels();
+                  await this.fileManager.switchProject(remaining.id);
+                  this.syncProjectTitleUi();
+                  this.connectProjectLiveSync();
+                  this.recompile();
+                }
+              }
+              this.openProjectsModal();
+              this.showToast(`Deleted ${p.name}`);
+            }
+          });
+        });
+
+        container.appendChild(card);
+      });
+    } catch (err) {
+      container.innerHTML = `<div class="modal-subtitle-muted">${this.escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  updateShareModalUi() {
+    const proj = this.fileManager.project;
+    if (!proj) return;
+    const linkInput = document.getElementById('shareLinkInput');
+    if (linkInput && typeof window !== 'undefined') {
+      const tokenPart = proj.shareToken ? `&token=${encodeURIComponent(proj.shareToken)}` : '';
+      linkInput.value = `${window.location.origin}/?project=${encodeURIComponent(proj.id)}${tokenPart}`;
+    }
+
+    const list = document.getElementById('collabMembersList');
+    if (!list) return;
+    list.innerHTML = '';
+
+    const ownerName = this.auth.currentUser?.name || proj.ownerName || 'Workspace Owner';
+    const ownerEmail = this.auth.currentUser?.email || proj.ownerEmail || 'Local Workspace';
+    const ownerInitials = ownerName.split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase() || 'ME';
+
+    const ownerRow = document.createElement('div');
+    ownerRow.className = 'collab-member-row';
+    ownerRow.innerHTML = `
+      <div class="collab-member-info">
+        <div class="ol-avatar-circle" style="background:#0969da; color:#fff;">${this.escapeHtml(ownerInitials)}</div>
+        <div>
+          <div class="collab-member-name">${this.escapeHtml(ownerName)} (Owner)</div>
+          <div class="collab-member-meta">${this.escapeHtml(ownerEmail)}</div>
+        </div>
+      </div>
+      <span class="collab-role-tag">Owner</span>
+    `;
+    list.appendChild(ownerRow);
+
+    const collabs = Array.isArray(proj.collaborators) ? proj.collaborators : [];
+    if (collabs.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'modal-subtitle-muted';
+      empty.style.padding = '8px 0';
+      empty.textContent = 'No collaborators added yet. Invite someone above or share the live collaboration link.';
+      list.appendChild(empty);
+      return;
+    }
+
+    collabs.forEach(c => {
+      const row = document.createElement('div');
+      row.className = 'collab-member-row';
+      const initials = (c.name || c.email).slice(0, 2).toUpperCase();
+      row.innerHTML = `
+        <div class="collab-member-info">
+          <div class="ol-avatar-circle" style="background:#8b5cf6; color:#fff;">${this.escapeHtml(initials)}</div>
+          <div>
+            <div class="collab-member-name">${this.escapeHtml(c.email)}</div>
+            <div class="collab-member-meta">${c.role === 'edit' ? 'Can edit' : 'Read-only'}</div>
+          </div>
+        </div>
+        <div class="inline-input-row">
+          <span class="collab-role-tag ${c.role === 'edit' ? 'edit' : ''}">${c.role === 'edit' ? 'Editor' : 'Viewer'}</span>
+          <button class="icon-btn remove-collab-btn" title="Remove collaborator">✕</button>
+        </div>
+      `;
+      row.querySelector('.remove-collab-btn')?.addEventListener('click', async () => {
+        try {
+          await this.fileManager.removeCollaborator(c.email);
+          this.updateShareModalUi();
+          this.showToast(`Removed ${c.email}`);
+        } catch (err) {
+          this.showToast(err.message, 'error');
+        }
+      });
+      list.appendChild(row);
+    });
+  }
+
+  renderPreflightReport(container, report) {
+    if (!container) return;
+    container.style.display = 'block';
+    container.innerHTML = `
+      <div class="surface-box-row">
+        <span class="surface-box-title">Pre-Flight Validation Results</span>
+        <span class="preflight-status ${report.allPassed ? 'pass' : 'fail'}">${report.allPassed ? 'ALL PASSED' : 'REVIEW NEEDED'}</span>
+      </div>
+      <div>
+        ${report.checks.map(c => `
+          <div class="preflight-row">
+            <div>
+              <div style="font-weight:600; color:var(--text-main);">${this.escapeHtml(c.label)}</div>
+              <div class="modal-subtitle-muted">${this.escapeHtml(c.detail)}</div>
+            </div>
+            <span class="preflight-status ${c.passed ? 'pass' : 'fail'}">${c.passed ? 'PASS' : 'ISSUE'}</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  syncAiSettingsUi() {
+    const prov = document.getElementById('aiProviderSelect');
+    const keyInput = document.getElementById('aiApiKeyInput');
+    const modelInput = document.getElementById('aiModelInput');
+    const pill = document.getElementById('aiKeyStatusPill');
+
+    if (prov) prov.value = this.ai.settings.provider || 'gemini';
+    if (keyInput) keyInput.value = this.ai.settings.apiKey || '';
+    if (modelInput) modelInput.value = this.ai.settings.model || '';
+    if (pill) {
+      const hasKey = this.ai.hasClientKey();
+      pill.textContent = hasKey ? `${(this.ai.settings.provider || 'gemini').toUpperCase()} Ready` : 'API Key Needed';
+      pill.style.color = hasKey ? '#16a34a' : '#d97706';
+      pill.style.background = hasKey ? 'rgba(16,185,129,0.14)' : 'rgba(245,158,11,0.14)';
+    }
   }
 
   activateEditorNavTab() {
@@ -1048,6 +1369,11 @@ class LatexleafApp {
     if (revFile) revFile.value = file || this.fileManager.activeFile;
     const revLine = document.getElementById('reviewLineInput');
     if (revLine) revLine.value = line;
+
+    if (this.presenceTimer) clearTimeout(this.presenceTimer);
+    this.presenceTimer = setTimeout(() => {
+      this.fileManager.sendPresence(file, line);
+    }, 300);
   }
 
   closeAllPopovers() {
@@ -1070,6 +1396,11 @@ class LatexleafApp {
     const snapshots = this.fileManager.getSnapshots();
     container.innerHTML = '';
 
+    if (snapshots.length === 0) {
+      container.innerHTML = '<div class="modal-subtitle-muted" style="padding:10px;">No snapshots yet. Click + Snapshot to save one.</div>';
+      return;
+    }
+
     snapshots.forEach((snap, idx) => {
       const dateStr = new Date(snap.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const card = document.createElement('div');
@@ -1086,33 +1417,43 @@ class LatexleafApp {
       container.appendChild(card);
     });
 
-    if (snapshots.length > 0) {
-      this.selectHistorySnapshot(snapshots[0]);
-    }
+    this.selectHistorySnapshot(snapshots[0]);
   }
 
   selectHistorySnapshot(snap) {
     const titleEl = document.getElementById('selectedHistoryTitle');
     const metaEl = document.getElementById('selectedHistoryMeta');
+    const fileSel = document.getElementById('historyFileSelect');
     const previewEl = document.getElementById('historyFilePreview');
     const restoreBtn = document.getElementById('restoreSnapshotBtn');
 
     if (titleEl) titleEl.textContent = snap.title;
     if (metaEl) {
       const dateStr = new Date(snap.timestamp).toLocaleString();
-      metaEl.textContent = `Checkpoint created on ${dateStr} by ${snap.author}`;
+      metaEl.textContent = `${dateStr} · ${snap.author}`;
+    }
+
+    const snapFiles = Object.keys(snap.files || {}).filter(f => !f.endsWith('.gitkeep'));
+    const defaultFile = (this.fileManager.activeFile in (snap.files || {}))
+      ? this.fileManager.activeFile
+      : (snapFiles[0] || 'main.tex');
+
+    if (fileSel) {
+      fileSel.innerHTML = snapFiles.map(f => `<option value="${this.escapeHtml(f)}" ${f === defaultFile ? 'selected' : ''}>${this.escapeHtml(f)}</option>`).join('');
+      fileSel.onchange = () => {
+        if (previewEl) previewEl.textContent = snap.files[fileSel.value] || '';
+      };
     }
     if (previewEl) {
-      const activeFile = this.fileManager.activeFile;
-      const content = snap.files[activeFile] || snap.files['main.tex'] || Object.values(snap.files)[0] || '';
-      previewEl.textContent = content;
+      previewEl.textContent = snap.files?.[defaultFile] || '';
     }
     if (restoreBtn) {
       restoreBtn.onclick = () => {
-        this.fileManager.restoreSnapshot(snap.id);
+        const author = this.auth.currentUser?.name || 'Workspace Owner';
+        this.fileManager.restoreSnapshot(snap.id, author);
         document.getElementById('historyModal')?.classList.remove('open');
         this.activateEditorNavTab();
-        this.showToast(`Restored project to: ${snap.title}`);
+        this.showToast(`Restored project to: ${snap.title}`, 'success');
         this.recompile();
       };
     }
@@ -1128,6 +1469,10 @@ class LatexleafApp {
     if (lineInput && this.editor?.editor) {
       lineInput.value = this.editor.editor.getPosition()?.lineNumber || 1;
     }
+    const authorInput = document.getElementById('reviewAuthorInput');
+    if (authorInput && !authorInput.value && this.auth.currentUser?.name) {
+      authorInput.value = this.auth.currentUser.name;
+    }
     this.populateReviewComments();
   }
 
@@ -1138,7 +1483,7 @@ class LatexleafApp {
     container.innerHTML = '';
 
     if (comments.length === 0) {
-      container.innerHTML = '<div class="modal-subtitle-muted">No active comments. Add your first review note above.</div>';
+      container.innerHTML = '<div class="modal-subtitle-muted">No review comments yet. Add a note above to annotate a specific file and line.</div>';
       return;
     }
 
@@ -1148,7 +1493,10 @@ class LatexleafApp {
       card.innerHTML = `
         <div class="surface-box-row" style="margin-bottom:4px;">
           <div class="collab-member-name">${this.escapeHtml(c.author)} · <span style="color:var(--accent); font-weight:500;">${this.escapeHtml(c.file)}:${c.line}</span></div>
-          <span class="collab-member-meta">${this.escapeHtml(c.time)}</span>
+          <div class="inline-input-row">
+            <span class="collab-member-meta">${this.escapeHtml(c.time)}</span>
+            <button class="icon-btn del-comment-btn" title="Delete comment" style="font-size:11px;">✕</button>
+          </div>
         </div>
         <div style="font-size:12.5px; color:var(--text-main); margin-bottom:8px; line-height:1.45;">${this.escapeHtml(c.text)}</div>
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1162,18 +1510,22 @@ class LatexleafApp {
         this.fileManager.setActiveFile(c.file);
         setTimeout(() => {
           this.editor.jumpToLine(c.line);
-          this.showToast(`Jumped to line ${c.line} in ${c.file}`);
+          this.showToast(`Jumped to ${c.file}:${c.line}`);
         }, 60);
       });
       card.querySelector('.resolve-btn')?.addEventListener('click', () => {
         this.fileManager.toggleResolveComment(c.id);
         this.populateReviewComments();
       });
+      card.querySelector('.del-comment-btn')?.addEventListener('click', () => {
+        this.fileManager.deleteReviewComment(c.id);
+        this.populateReviewComments();
+      });
       container.appendChild(card);
     });
   }
 
-  // --- RECOMPILE PIPELINE & ERROR LOGGING ---
+  // --- RECOMPILE PIPELINE & DIAGNOSTICS ---
   async recompile(silent = false) {
     const recompileWrap = document.getElementById('recompileBtnWrap');
     recompileWrap?.classList.add('compiling');
@@ -1183,11 +1535,13 @@ class LatexleafApp {
     this.setStatus('Compiling LaTeX document...', true);
 
     try {
-      this.fileManager.setFileContent(this.fileManager.activeFile, this.editor.getValue());
+      this.fileManager.setFileContent(this.fileManager.activeFile, this.editor.getValue(), true);
       const startTime = performance.now();
 
       const result = await this.compiler.compile(this.fileManager.project);
       const duration = Math.round(performance.now() - startTime);
+
+      if (result.pdfBytes) this.lastPdfBytes = result.pdfBytes;
 
       if (result.synctexData) {
         this.syncTeX.setIndex(result.synctexData);
@@ -1205,18 +1559,15 @@ class LatexleafApp {
       this.lastParsedLog = parsed;
       this.editor.setMarkers(parsed.errors, parsed.warnings);
 
+      const issueTotal = parsed.errorCount + parsed.warningCount;
       const topBadge = document.getElementById('topLogsBadge');
       if (topBadge) {
-        if (parsed.errorCount > 0) {
-          topBadge.textContent = parsed.errorCount;
-          topBadge.style.display = 'inline-flex';
-        } else {
-          topBadge.style.display = 'none';
-        }
+        topBadge.textContent = String(issueTotal);
+        topBadge.style.display = issueTotal > 0 ? 'inline-flex' : 'none';
       }
       if (this.dom.errorBadge) {
-        this.dom.errorBadge.textContent = `${parsed.errorCount}`;
-        this.dom.errorBadge.style.display = parsed.errorCount > 0 ? 'inline-flex' : 'none';
+        this.dom.errorBadge.textContent = String(issueTotal);
+        this.dom.errorBadge.style.display = issueTotal > 0 ? 'inline-flex' : 'none';
       }
       if (this.dom.compileTimeBadge) {
         this.dom.compileTimeBadge.textContent = `${(duration / 1000).toFixed(2)}s`;
@@ -1228,8 +1579,11 @@ class LatexleafApp {
       const compileStatusLabel = document.getElementById('compileStatusLabel');
       if (compileStatusLabel) {
         if (parsed.errorCount > 0) {
-          compileStatusLabel.textContent = `${engineName}: ${parsed.errorCount} Error${parsed.errorCount > 1 ? 's' : ''}`;
+          compileStatusLabel.textContent = `${engineName}: ${parsed.errorCount} Error(s)`;
           compileStatusLabel.style.color = '#ef4444';
+        } else if (parsed.warningCount > 0) {
+          compileStatusLabel.textContent = `${engineName}: ${parsed.warningCount} Warning(s)`;
+          compileStatusLabel.style.color = '#f59e0b';
         } else {
           compileStatusLabel.textContent = `${engineName}: OK (${(duration / 1000).toFixed(2)}s)`;
           compileStatusLabel.style.color = '#16a34a';
@@ -1242,13 +1596,10 @@ class LatexleafApp {
           this.dom.logDrawer.style.display = 'flex';
         }
         this.renderDrawerTab('errors');
-        this.setStatus(`Compilation finished with ${parsed.errorCount} error(s).`, false, true);
-        if (!silent) this.showToast(`Compiled with ${parsed.errorCount} error(s)`, 'error');
+        this.setStatus(`Compilation failed with ${parsed.errorCount} error(s).`, false, true);
+        if (!silent) this.showToast(`Compilation failed (${parsed.errorCount} errors)`, 'error');
       } else {
-        if (this.dom.logDrawer) {
-          this.dom.logDrawer.classList.add('collapsed');
-          this.dom.logDrawer.style.display = 'none';
-        }
+        this.renderDrawerTab('errors');
         this.setStatus('Compilation successful. PDF up to date.', false);
         if (!silent) this.showToast(`Compiled in ${duration}ms (${this.pdfViewer.totalPages || 1} pages)`, 'success');
       }
@@ -1268,13 +1619,12 @@ class LatexleafApp {
     }
   }
 
-  // --- SYNCTEX BIDIRECTIONAL JUMPING ---
   triggerForwardSync(file, line) {
     const target = this.syncTeX.forwardLookup(file, line);
     if (target) {
       this.pdfViewer.scrollToPageAndHighlight(target.page, target.rect);
       this.setStatus(`Jumped to PDF Page ${target.page}`);
-      this.showToast(`SyncTeX: Jumped to Page ${target.page}`);
+      this.showToast(`SyncTeX: Page ${target.page}`);
     }
   }
 
@@ -1287,12 +1637,11 @@ class LatexleafApp {
       setTimeout(() => {
         this.editor.revealLine(target.line, 1);
         this.setStatus(`Jumped to ${target.file}:${target.line}`);
-        this.showToast(`SyncTeX: Jumped to ${target.file}:${target.line}`);
+        this.showToast(`SyncTeX: ${target.file}:${target.line}`);
       }, 50);
     }
   }
 
-  // --- LOG DRAWER RENDERING ---
   renderDrawerTab(tabName) {
     const contentEl = this.dom.drawerContent;
     if (!contentEl) return;
@@ -1306,60 +1655,65 @@ class LatexleafApp {
       return;
     }
 
-    if (!this.lastParsedLog || this.lastParsedLog.errors.length === 0) {
-      contentEl.innerHTML = '<div class="ol-log-empty-state"><span class="ol-log-clean-check">✓</span><span>No LaTeX compilation errors. Document is clean and PDF is up to date.</span></div>';
+    const errors = this.lastParsedLog?.errors || [];
+    const warnings = this.lastParsedLog?.warnings || [];
+
+    if (errors.length === 0 && warnings.length === 0) {
+      contentEl.innerHTML = '<div class="ol-log-empty-state"><span class="ol-log-clean-check">✓</span><span>No compilation errors or warnings. Document is clean.</span></div>';
       return;
     }
 
-    for (const err of this.lastParsedLog.errors) {
+    const issues = [...errors, ...warnings];
+    for (const issue of issues) {
+      const isErr = issue.type === 'error';
       const item = document.createElement('div');
-      item.className = 'ol-log-issue-card warn';
+      item.className = `ol-log-issue-card ${isErr ? 'warn' : 'info'}`;
       item.innerHTML = `
-        <div class="ol-issue-icon-wrap warn"><span>⚠</span></div>
+        <div class="ol-issue-icon-wrap ${isErr ? 'warn' : 'info'}"><span>${isErr ? '✕' : '⚠'}</span></div>
         <div class="ol-issue-content">
           <div class="ol-issue-header-line">
-            <span class="ol-issue-type-badge warn">Error</span>
-            <span class="ol-issue-file-tag">${this.escapeHtml(err.file || 'main.tex')} : ${err.line || 1}</span>
+            <span class="ol-issue-type-badge ${isErr ? 'warn' : 'info'}">${isErr ? 'Error' : 'Warning'}</span>
+            <span class="ol-issue-file-tag">${this.escapeHtml(issue.file || 'main.tex')} : ${issue.line || 1}</span>
           </div>
-          <div class="ol-issue-msg">${this.escapeHtml(err.message)}</div>
+          <div class="ol-issue-msg">${this.escapeHtml(issue.message)}</div>
         </div>
         <div class="ol-issue-actions">
-          <button class="ol-btn-jump primary">Jump to Line ${err.line || 1}</button>
+          <button class="ol-btn-jump primary">Jump to Line ${issue.line || 1}</button>
         </div>
       `;
       item.querySelector('button')?.addEventListener('click', () => {
-        if (err.file) this.fileManager.openTab(err.file);
-        if (err.line) setTimeout(() => this.editor.revealLine(err.line), 50);
+        if (issue.file) this.fileManager.openTab(issue.file);
+        if (issue.line) setTimeout(() => this.editor.revealLine(issue.line), 50);
       });
       contentEl.appendChild(item);
     }
   }
 
-  // --- AI ACTIONS & MONACO DIFF VIEWER ---
-  triggerAiAction(action) {
+  // --- LIVE AI COMPOSITOR ---
+  async triggerAiAction(action, customPrompt = '') {
     const selection = this.editor.getSelection();
     const activeText = selection || this.editor.getValue();
 
     if (!activeText.trim()) {
-      this.showToast('Please select text or open a file to compose.', 'error');
+      this.showToast('Select text or open a non-empty file first.', 'error');
       return;
     }
 
-    let modified = activeText;
-    if (action === 'humanize') {
-      modified = this.ai.humanizePass(activeText, 2);
-    } else if (action === 'rephrase') {
-      modified = this.ai.rephraseAcademic(activeText);
-    } else if (action === 'table') {
-      modified = this.ai.generateTable(activeText);
-    } else if (action === 'equation') {
-      modified = this.ai.formatEquation(activeText);
-    } else if (action === 'bubt_align') {
-      modified = this.ai.alignBubtThesis(activeText);
+    this.setStatus(`Running AI Compositor (${action})...`, true);
+    const res = await this.ai.compose({ action, text: activeText, customPrompt });
+
+    if (!res.success) {
+      this.setStatus('Ready');
+      this.showToast(res.message || 'Configure an API key in AI Settings.', 'error');
+      if (res.needsApiKey) {
+        document.getElementById('aiApiKeyInput')?.focus();
+      }
+      return;
     }
 
+    this.setStatus('AI proposal ready for diff review.');
     this.dom.aiDrawer?.classList.remove('open');
-    this.ai.openDiffModal(activeText, modified, this.dom.diffModal, this.dom.diffContainer);
+    this.ai.openDiffModal(activeText, res.output, this.dom.diffModal, this.dom.diffContainer);
   }
 
   handleApplyDiff(newText) {
@@ -1369,7 +1723,7 @@ class LatexleafApp {
     } else {
       this.editor.setValue(newText);
     }
-    this.setStatus('AI changes applied to document.');
+    this.setStatus('Changes applied to document.');
   }
 
   // --- IN-APP MODALS ---
@@ -1495,7 +1849,6 @@ class LatexleafApp {
         btn.addEventListener('click', () => {
           if (this.editor) {
             this.editor.insertSnippet(item.cmd);
-            this.showToast(`Inserted ${item.cmd}`);
           }
         });
         this.dom.symbolsGrid.appendChild(btn);
@@ -1528,15 +1881,12 @@ class LatexleafApp {
     });
   }
 
-  // --- RIGHT-CLICK CONTEXT MENUS ---
   setupContextMenu() {
     const menu = this.dom.customContextMenu;
     if (!menu) return;
     this.activeContextData = null;
 
-    document.addEventListener('click', () => {
-      menu.classList.remove('open');
-    });
+    document.addEventListener('click', () => menu.classList.remove('open'));
   }
 
   showFileContextMenu(e, path) {
@@ -1625,8 +1975,8 @@ class LatexleafApp {
             this.showToast(`Downloaded ${path}`);
           }
           if (action === 'delete') {
-            if (path === 'main.tex') {
-              this.showToast('Cannot delete root main.tex', 'error');
+            if (path === (this.fileManager.project.mainFile || 'main.tex')) {
+              this.showToast('Cannot delete main document', 'error');
               return;
             }
             this.showConfirmModal({
@@ -1643,24 +1993,14 @@ class LatexleafApp {
           }
         } else if (type === 'tab') {
           if (action === 'close') this.fileManager.closeTab(path);
-          if (action === 'close-others') {
-            this.fileManager.closeOtherTabs(path);
-            this.showToast('Closed other tabs');
-          }
-          if (action === 'close-right') {
-            this.fileManager.closeTabsToTheRight(path);
-            this.showToast('Closed tabs to the right');
-          }
-          if (action === 'close-all') {
-            this.fileManager.closeAllTabs();
-            this.showToast('Closed all tabs');
-          }
+          if (action === 'close-others') this.fileManager.closeOtherTabs(path);
+          if (action === 'close-right') this.fileManager.closeTabsToTheRight(path);
+          if (action === 'close-all') this.fileManager.closeAllTabs();
         }
       });
     });
   }
 
-  // --- DRAG AND DROP UPLOAD ---
   setupDragAndDrop() {
     const pane = this.dom.paneFiles;
     if (!pane) return;
@@ -1669,13 +2009,9 @@ class LatexleafApp {
       e.preventDefault();
       pane.classList.add('dragover');
     });
-
     pane.addEventListener('dragleave', (e) => {
-      if (!pane.contains(e.relatedTarget)) {
-        pane.classList.remove('dragover');
-      }
+      if (!pane.contains(e.relatedTarget)) pane.classList.remove('dragover');
     });
-
     pane.addEventListener('drop', async (e) => {
       e.preventDefault();
       pane.classList.remove('dragover');
@@ -1689,7 +2025,6 @@ class LatexleafApp {
     });
   }
 
-  // --- WORKSPACE & FILE TREE ---
   renderFileTree() {
     const treeEl = this.dom.fileTreeList;
     if (!treeEl) return;
@@ -1709,8 +2044,9 @@ class LatexleafApp {
       }
     }
 
-    if (structure.root.includes('main.tex')) {
-      this.appendTreeFile(treeEl, 'main.tex');
+    const mainDoc = this.fileManager.project?.mainFile || 'main.tex';
+    if (structure.root.includes(mainDoc)) {
+      this.appendTreeFile(treeEl, mainDoc);
     }
 
     for (const [folder, folderFiles] of Object.entries(structure.folders)) {
@@ -1741,7 +2077,7 @@ class LatexleafApp {
     }
 
     for (const path of structure.root) {
-      if (path === 'main.tex') continue;
+      if (path === mainDoc) continue;
       this.appendTreeFile(treeEl, path);
     }
   }
@@ -1762,6 +2098,8 @@ class LatexleafApp {
                  isPdfImg ? '<span style="color:#bf8700; font-size:12px;">🖼</span>' :
                  '<span style="color:#57606a; font-size:12px;">📄</span>';
 
+    const mainDoc = this.fileManager.project?.mainFile || 'main.tex';
+
     li.innerHTML = `
       <div class="file-item-left">
         <span class="file-icon">${icon}</span>
@@ -1769,7 +2107,7 @@ class LatexleafApp {
       </div>
       <div class="file-item-actions" style="display:none; gap:2px;">
         <button class="icon-btn rename-file" title="Rename">${ICONS.edit}</button>
-        ${path !== 'main.tex' ? `<button class="icon-btn delete-file" title="Delete">${ICONS.trash}</button>` : ''}
+        ${path !== mainDoc ? `<button class="icon-btn delete-file" title="Delete">${ICONS.trash}</button>` : ''}
       </div>
     `;
 
@@ -1852,9 +2190,7 @@ class LatexleafApp {
       `;
 
       tabEl.addEventListener('click', (e) => {
-        if (!e.target.closest('.tab-close-btn')) {
-          this.fileManager.setActiveFile(tabPath);
-        }
+        if (!e.target.closest('.tab-close-btn')) this.fileManager.setActiveFile(tabPath);
       });
       tabEl.addEventListener('contextmenu', (e) => this.showTabContextMenu(e, tabPath));
       tabEl.querySelector('.tab-close-btn')?.addEventListener('click', (e) => {
@@ -1867,14 +2203,16 @@ class LatexleafApp {
   }
 
   handleEditorChange(path, content) {
+    if (this.dom.saveStatusText) this.dom.saveStatusText.textContent = 'Saving...';
     this.fileManager.setFileContent(path, content, false);
     this.updateWordCount();
+    setTimeout(() => {
+      if (this.dom.saveStatusText) this.dom.saveStatusText.textContent = 'Saved';
+    }, 550);
 
     if (this.autoCompile) {
       if (this.autoCompileTimer) clearTimeout(this.autoCompileTimer);
-      this.autoCompileTimer = setTimeout(() => {
-        this.recompile(true);
-      }, 1200);
+      this.autoCompileTimer = setTimeout(() => this.recompile(true), 1200);
     }
   }
 
@@ -1910,11 +2248,7 @@ class LatexleafApp {
     for (let i = 0; i < lines.length; i++) {
       const match = lines[i].match(secRegex);
       if (match) {
-        sections.push({
-          type: match[1],
-          title: match[2],
-          line: i + 1
-        });
+        sections.push({ type: match[1], title: match[2], line: i + 1 });
       }
     }
 
@@ -1982,7 +2316,6 @@ class LatexleafApp {
     }
   }
 
-  // --- SETTINGS & STATS ---
   saveSettingsToStorage() {
     const settings = {
       engine: this.fileManager.project?.engine || 'pdflatex',
@@ -2009,8 +2342,6 @@ class LatexleafApp {
           this.autoCompile = opts.autoCompile;
           if (this.dom.autoCompileToggle) this.dom.autoCompileToggle.checked = opts.autoCompile;
         }
-      } else if (this.fileManager.project?.engine) {
-        this.setActiveEngine(this.fileManager.project.engine, false);
       }
     } catch {}
   }
@@ -2025,16 +2356,11 @@ class LatexleafApp {
     this.setActiveEngine(engine, false);
 
     if (this.editor) {
-      this.editor.updateOptions({
-        fontSize,
-        tabSize,
-        wordWrap,
-        lineNumbers
-      });
+      this.editor.updateOptions({ fontSize, tabSize, wordWrap, lineNumbers });
     }
 
     this.saveSettingsToStorage();
-    this.fileManager.save();
+    this.fileManager.save(true);
   }
 
   openStatsModal() {
@@ -2080,7 +2406,6 @@ class LatexleafApp {
     this.dom.statsModal?.classList.add('open');
   }
 
-  // --- SPLIT GUTTERS DRAGGING ---
   setupGutters() {
     const ws = this.dom.workspace;
     if (!ws) return;
@@ -2159,11 +2484,9 @@ class LatexleafApp {
     }
   }
 
-  // --- THEME ---
   initTheme() {
     const saved = localStorage.getItem('latexleaf-theme');
-    const isDark = saved === 'dark';
-    this.applyTheme(isDark);
+    this.applyTheme(saved === 'dark');
   }
 
   toggleTheme() {
@@ -2190,7 +2513,7 @@ class LatexleafApp {
 
   loadTemplate(key) {
     this.editor?.clearModels();
-    this.fileManager.loadTemplate(key);
+    this.fileManager.loadTemplate(key, true);
     this.syncProjectTitleUi();
     this.renderFileTree();
     this.renderTabs();
@@ -2229,7 +2552,6 @@ class LatexleafApp {
     }, 2800);
   }
 
-  // --- INTERACTIVE MOTION HELPERS ---
   initFlutterInkRipples() {
     document.addEventListener('pointerdown', (e) => {
       const target = e.target.closest(

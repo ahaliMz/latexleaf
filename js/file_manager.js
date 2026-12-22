@@ -1,13 +1,17 @@
-// File Manager - Multi-file Virtual Filesystem, Folders, Uploads & Stats
+// File Manager - Persistent Multi-Project Virtual Filesystem, Sync, History, Reviews & PKZip Exporter
 
 import { TEMPLATES } from './templates.js';
 
 export class FileManager {
   constructor() {
     this.storageKey = 'latexleaf_active_project';
+    this.activeIdKey = 'latexleaf_active_project_id';
+    this.clientId = 'cli_' + Math.random().toString(36).slice(2, 10);
     this.project = null;
     this.activeFile = 'main.tex';
     this.openTabs = ['main.tex'];
+    this.saveTimer = null;
+    this.eventSource = null;
     this.listeners = {
       onFileChanged: [],
       onTreeChanged: [],
@@ -15,65 +19,309 @@ export class FileManager {
       onTabsChanged: []
     };
 
-    this.init();
+    this.initLocalFallback();
   }
 
-  init() {
+  initLocalFallback() {
     try {
       if (typeof localStorage !== 'undefined') {
-        const v1Migrated = localStorage.getItem('latexleaf_quantum_prl_v1');
-        if (!v1Migrated) {
-          localStorage.setItem('latexleaf_quantum_prl_v1', 'true');
-          this.loadTemplate('quantum_prl');
-          return;
-        }
-
         const saved = localStorage.getItem(this.storageKey);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed && parsed.files && Object.keys(parsed.files).length > 0) {
-            this.project = parsed;
-            this.openTabs = (parsed.openTabs && Array.isArray(parsed.openTabs) && parsed.openTabs.length > 0) ? parsed.openTabs : [this.activeFile];
-            if (!this.openTabs.includes(this.activeFile)) {
-              this.openTabs.unshift(this.activeFile);
-            }
+          if (parsed?.files && Object.keys(parsed.files).length > 0) {
+            this.applyLoadedProject(parsed, false);
             return;
           }
         }
       }
-    } catch (e) {
-      console.warn('Failed to restore saved project, loading default template:', e);
-    }
+    } catch {}
 
-    this.loadTemplate('quantum_prl');
+    this.loadTemplate('quantum_prl', false);
   }
 
-  save() {
+  applyLoadedProject(proj, notify = true) {
+    this.project = proj;
+    if (!this.project.comments) this.project.comments = [];
+    if (!this.project.collaborators) this.project.collaborators = [];
+    if (!this.project.history) this.project.history = [];
+
+    const files = this.project.files || {};
+    const desiredActive = this.project.activeFile || this.project.mainFile || Object.keys(files)[0] || 'main.tex';
+    this.activeFile = desiredActive in files ? desiredActive : (Object.keys(files)[0] || 'main.tex');
+
+    const tabs = Array.isArray(this.project.openTabs) ? this.project.openTabs.filter(t => t in files) : [];
+    if (!tabs.includes(this.activeFile) && this.activeFile in files) {
+      tabs.unshift(this.activeFile);
+    }
+    this.openTabs = tabs.length > 0 ? tabs : [this.activeFile];
+
+    if (typeof localStorage !== 'undefined' && this.project.id) {
+      localStorage.setItem(this.activeIdKey, this.project.id);
+      localStorage.setItem(this.storageKey, JSON.stringify(this.project));
+    }
+
+    if (notify) this.notifyAll();
+  }
+
+  async initServerWorkspace(requestedProjectId = null, authToken = null) {
+    if (typeof fetch === 'undefined') return this.project;
+
+    const targetId = requestedProjectId || (typeof localStorage !== 'undefined' ? localStorage.getItem(this.activeIdKey) : null);
+
     try {
-      if (!this.project) return;
-      this.project.activeFile = this.activeFile;
-      this.project.openTabs = this.openTabs;
+      if (targetId) {
+        const res = await fetch(`/api/projects/${encodeURIComponent(targetId)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.project) {
+            this.applyLoadedProject(data.project, true);
+            return this.project;
+          }
+        }
+      }
+
+      const listRes = await fetch('/api/projects');
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        if (Array.isArray(listData.projects) && listData.projects.length > 0) {
+          const firstId = listData.projects[0].id;
+          const getRes = await fetch(`/api/projects/${encodeURIComponent(firstId)}`);
+          if (getRes.ok) {
+            const getData = await getRes.json();
+            if (getData.project) {
+              this.applyLoadedProject(getData.project, true);
+              return this.project;
+            }
+          }
+        }
+      }
+
+      // First-time workspace bootstrap on server
+      const tmpl = TEMPLATES.quantum_prl;
+      return await this.createProjectOnServer({
+        name: tmpl.name,
+        templateId: tmpl.id,
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        activeFile: tmpl.activeFile || 'sections/thresholds.tex',
+        files: JSON.parse(JSON.stringify(tmpl.files))
+      }, authToken);
+    } catch (e) {
+      console.warn('Server workspace unavailable, using local storage:', e.message);
+      return this.project;
+    }
+  }
+
+  async listProjects() {
+    const res = await fetch('/api/projects');
+    if (!res.ok) throw new Error('Failed to load projects');
+    const data = await res.json();
+    return data.projects || [];
+  }
+
+  async createProjectOnServer(payload, authToken = null) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    const res = await fetch('/api/projects', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('Failed to create project');
+    const data = await res.json();
+    this.applyLoadedProject(data.project, true);
+    return data.project;
+  }
+
+  async createFromTemplate(templateKey, customName = null, authToken = null) {
+    const tmpl = TEMPLATES[templateKey] || TEMPLATES.blank;
+    return await this.createProjectOnServer({
+      name: (customName || '').trim() || tmpl.name,
+      templateId: tmpl.id,
+      engine: templateKey === 'bubt_thesis' ? 'xelatex' : 'pdflatex',
+      mainFile: 'main.tex',
+      activeFile: tmpl.activeFile || 'main.tex',
+      files: JSON.parse(JSON.stringify(tmpl.files))
+    }, authToken);
+  }
+
+  async switchProject(projectId) {
+    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
+    if (!res.ok) throw new Error('Project not found');
+    const data = await res.json();
+    this.applyLoadedProject(data.project, true);
+    return data.project;
+  }
+
+  async deleteProjectOnServer(projectId) {
+    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete project');
+    return true;
+  }
+
+  save(immediate = false) {
+    if (!this.project) return;
+    this.project.activeFile = this.activeFile;
+    this.project.openTabs = this.openTabs;
+    this.project.updatedAt = Date.now();
+
+    try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(this.storageKey, JSON.stringify(this.project));
+        if (this.project.id) localStorage.setItem(this.activeIdKey, this.project.id);
       }
-    } catch (e) {
-      console.error('Error saving project to local storage:', e);
+    } catch {}
+
+    if (typeof fetch === 'undefined' || !this.project.id) return;
+
+    const pushToServer = async () => {
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(this.project.id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...this.project, _clientId: this.clientId })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.project?.shareToken) {
+            this.project.shareToken = data.project.shareToken;
+          }
+        }
+      } catch {}
+    };
+
+    if (immediate) {
+      if (this.saveTimer) clearTimeout(this.saveTimer);
+      pushToServer();
+    } else {
+      if (this.saveTimer) clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(pushToServer, 450);
     }
   }
 
-  loadTemplate(templateKey) {
+  connectLiveSync(user, { onPresence, onRemoteUpdate, onCollaboratorsUpdate }) {
+    if (typeof EventSource === 'undefined' || !this.project?.id) return;
+    if (this.eventSource) {
+      this.eventSource.close();
+      this.eventSource = null;
+    }
+
+    const params = new URLSearchParams({
+      projectId: this.project.id,
+      clientId: this.clientId,
+      name: user?.name || 'Guest Author',
+      email: user?.email || ''
+    });
+
+    const es = new EventSource(`/api/events?${params.toString()}`);
+    this.eventSource = es;
+
+    es.addEventListener('presence', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (onPresence) onPresence(data.members || []);
+      } catch {}
+    });
+
+    es.addEventListener('project_updated', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (data.projectId === this.project?.id) {
+          this.project.files = data.files || this.project.files;
+          this.project.name = data.name || this.project.name;
+          this.project.engine = data.engine || this.project.engine;
+          this.project.mainFile = data.mainFile || this.project.mainFile;
+          this.project.comments = data.comments || this.project.comments;
+          this.project.history = data.history || this.project.history;
+          this.project.collaborators = data.collaborators || this.project.collaborators;
+          if (onRemoteUpdate) onRemoteUpdate(data);
+        }
+      } catch {}
+    });
+
+    es.addEventListener('collaborators_updated', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (this.project) this.project.collaborators = data.collaborators || [];
+        if (onCollaboratorsUpdate) onCollaboratorsUpdate(this.project.collaborators);
+      } catch {}
+    });
+  }
+
+  sendPresence(file, line) {
+    if (typeof fetch === 'undefined' || !this.project?.id) return;
+    fetch('/api/presence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId: this.project.id,
+        clientId: this.clientId,
+        file,
+        line
+      })
+    }).catch(() => {});
+  }
+
+  async addCollaborator(email, role = 'edit') {
+    if (!this.project?.id) throw new Error('No active project');
+    const res = await fetch(`/api/projects/${encodeURIComponent(this.project.id)}/collaborators`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, role })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to add collaborator');
+    this.project.collaborators = data.collaborators;
+    this.save(true);
+    return data.collaborators;
+  }
+
+  async removeCollaborator(email) {
+    if (!this.project?.id) throw new Error('No active project');
+    const res = await fetch(`/api/projects/${encodeURIComponent(this.project.id)}/collaborators/${encodeURIComponent(email)}`, {
+      method: 'DELETE'
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to remove collaborator');
+    this.project.collaborators = data.collaborators;
+    this.save(true);
+    return data.collaborators;
+  }
+
+  loadTemplate(templateKey, persist = true) {
     const tmpl = TEMPLATES[templateKey] || TEMPLATES.quantum_prl;
+    const existingId = this.project?.id || ('proj_' + Date.now());
+    const existingOwner = this.project?.ownerName;
+    const existingShare = this.project?.shareToken;
+    const existingCollabs = this.project?.collaborators || [];
+
     this.project = {
-      id: 'proj_' + Date.now(),
+      id: existingId,
       name: tmpl.name,
       templateId: tmpl.id,
-      engine: 'pdflatex',
+      engine: templateKey === 'bubt_thesis' ? 'xelatex' : 'pdflatex',
+      mainFile: 'main.tex',
+      ownerName: existingOwner || 'Workspace Owner',
+      shareToken: existingShare,
+      collaborators: existingCollabs,
+      comments: [],
+      history: [
+        {
+          id: 'snap_' + Date.now(),
+          timestamp: Date.now(),
+          title: `Loaded Template: ${tmpl.name}`,
+          author: existingOwner || 'Workspace Owner',
+          files: JSON.parse(JSON.stringify(tmpl.files))
+        }
+      ],
       files: JSON.parse(JSON.stringify(tmpl.files))
     };
-    this.activeFile = tmpl.activeFile || tmpl.mainFile || 'sections/thresholds.tex';
+    this.activeFile = tmpl.activeFile || 'main.tex';
     this.openTabs = [this.activeFile];
-    this.save();
-    this.notifyAll();
+    if (persist) {
+      this.save(true);
+      this.notifyAll();
+    }
   }
 
   getFiles() {
@@ -81,67 +329,67 @@ export class FileManager {
   }
 
   getFile(path) {
-    if (!this.project || !this.project.files) return '';
+    if (!this.project?.files) return '';
     return typeof this.project.files[path] === 'string' ? this.project.files[path] : '';
   }
 
   setFileContent(path, content, skipSave = false) {
-    if (!this.project || !this.project.files) return;
+    if (!this.project?.files) return;
     this.project.files[path] = content;
     if (!skipSave) this.save();
     this.emit('onFileChanged', { path, content });
   }
 
   addFile(rawPath, content = null) {
-    if (!this.project || !this.project.files) return;
-    let path = rawPath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
-    if (!path) return;
-    if (!/\.(tex|bib|sty|cls|txt|md|png|jpg|jpeg|svg)$/i.test(path)) {
-      path += '.tex';
+    if (!this.project?.files) return;
+    let filePath = rawPath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!filePath) return;
+    if (!/\.(tex|bib|sty|cls|txt|md|png|jpg|jpeg|svg|pdf)$/i.test(filePath)) {
+      filePath += '.tex';
     }
-    if (path in this.project.files) {
-      throw new Error(`File "${path}" already exists.`);
+    if (filePath in this.project.files) {
+      throw new Error(`File "${filePath}" already exists.`);
     }
     if (content === null) {
-      if (path.endsWith('.bib')) {
-        content = `% BibTeX Bibliography Database\n@article{reference1,\n  author  = {Author, A.},\n  title   = {Article Title},\n  journal = {Journal Name},\n  year    = {2024}\n}\n`;
-      } else if (path.endsWith('.cls') || path.endsWith('.sty')) {
-        content = `% LaTeX Package / Class File\n\\ProvidesPackage{${path.replace(/\.[^/.]+$/, "")}}\n`;
+      if (filePath.endsWith('.bib')) {
+        content = `% BibTeX Bibliography Database\n@article{reference1,\n  author  = {Author, A.},\n  title   = {Article Title},\n  journal = {Journal Name},\n  year    = {2025}\n}\n`;
+      } else if (filePath.endsWith('.cls') || filePath.endsWith('.sty')) {
+        content = `% LaTeX Package / Class File\n\\ProvidesPackage{${filePath.replace(/\.[^/.]+$/, '')}}\n`;
       } else {
         content = '% New LaTeX file\n';
       }
     }
-    this.project.files[path] = content;
-    this.openTab(path);
-    this.save();
+    this.project.files[filePath] = content;
+    this.openTab(filePath);
+    this.save(true);
     this.emit('onTreeChanged', this.getFiles());
   }
 
   addFolder(folderName) {
-    let folder = folderName.trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+    const folder = folderName.trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
     if (!folder) return;
-    const placeholder = `${folder}/.gitkeep`;
-    if (!(placeholder in this.project.files)) {
-      this.project.files[placeholder] = '';
-      this.save();
+    const marker = `${folder}/.gitkeep`;
+    if (!(marker in this.project.files)) {
+      this.project.files[marker] = '';
+      this.save(true);
       this.emit('onTreeChanged', this.getFiles());
     }
   }
 
-  deleteFile(path) {
-    if (!this.project || !this.project.files || !(path in this.project.files)) return;
-    if (path === 'main.tex') {
-      throw new Error('Cannot delete root document "main.tex"');
+  deleteFile(filePath) {
+    if (!this.project?.files || !(filePath in this.project.files)) return;
+    if (filePath === (this.project.mainFile || 'main.tex')) {
+      throw new Error(`Cannot delete main document "${filePath}"`);
     }
-    delete this.project.files[path];
-    this.closeTab(path);
-    this.save();
+    delete this.project.files[filePath];
+    this.closeTab(filePath);
+    this.save(true);
     this.emit('onTreeChanged', this.getFiles());
   }
 
   renameFile(oldPath, newPath) {
-    if (!this.project || !this.project.files || !(oldPath in this.project.files)) return;
-    let cleanNew = newPath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!this.project?.files || !(oldPath in this.project.files)) return;
+    const cleanNew = newPath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
     if (!cleanNew || cleanNew === oldPath) return;
     if (cleanNew in this.project.files) {
       throw new Error(`File "${cleanNew}" already exists.`);
@@ -151,20 +399,16 @@ export class FileManager {
     this.project.files[cleanNew] = content;
 
     const tabIdx = this.openTabs.indexOf(oldPath);
-    if (tabIdx !== -1) {
-      this.openTabs[tabIdx] = cleanNew;
-    }
-    if (this.activeFile === oldPath) {
-      this.activeFile = cleanNew;
-    }
+    if (tabIdx !== -1) this.openTabs[tabIdx] = cleanNew;
+    if (this.activeFile === oldPath) this.activeFile = cleanNew;
+    if (this.project.mainFile === oldPath) this.project.mainFile = cleanNew;
 
-    this.save();
+    this.save(true);
     this.emit('onTreeChanged', this.getFiles());
     this.emit('onTabsChanged', { tabs: this.openTabs, active: this.activeFile });
     this.emit('onActiveFileChanged', { path: this.activeFile, content });
   }
 
-  // Handle disk file uploads
   async uploadFile(fileObj) {
     const filename = fileObj.name;
     const isText = /\.(tex|bib|sty|cls|txt|md|log)$/i.test(filename);
@@ -173,65 +417,68 @@ export class FileManager {
       const text = await fileObj.text();
       this.addFile(filename, text);
     } else {
-      // Binary (image/figure)
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const dataUrl = e.target.result;
-        this.addFile(filename, dataUrl);
-      };
-      reader.readAsDataURL(fileObj);
+      await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            this.addFile(filename, e.target.result);
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(fileObj);
+      });
     }
   }
 
-  openTab(path) {
-    if (!this.openTabs.includes(path)) {
-      this.openTabs.push(path);
-    }
-    this.setActiveFile(path);
+  openTab(filePath) {
+    if (!this.openTabs.includes(filePath)) this.openTabs.push(filePath);
+    this.setActiveFile(filePath);
     this.emit('onTabsChanged', { tabs: this.openTabs, active: this.activeFile });
   }
 
-  closeTab(path) {
-    const idx = this.openTabs.indexOf(path);
+  closeTab(filePath) {
+    const idx = this.openTabs.indexOf(filePath);
     if (idx === -1) return;
     this.openTabs.splice(idx, 1);
 
-    if (this.activeFile === path) {
+    if (this.activeFile === filePath) {
       if (this.openTabs.length > 0) {
-        const nextIdx = Math.max(0, idx - 1);
-        this.setActiveFile(this.openTabs[nextIdx]);
+        this.setActiveFile(this.openTabs[Math.max(0, idx - 1)]);
       } else {
-        this.activeFile = 'main.tex';
-        this.openTabs = ['main.tex'];
-        this.setActiveFile('main.tex');
+        const fallback = this.project.mainFile || Object.keys(this.project.files)[0] || 'main.tex';
+        this.openTabs = [fallback];
+        this.setActiveFile(fallback);
       }
     }
     this.save();
     this.emit('onTabsChanged', { tabs: this.openTabs, active: this.activeFile });
   }
 
-  setActiveFile(path) {
-    if (!this.project || !this.project.files) return;
-    if (!(path in this.project.files)) {
-      if ('main.tex' in this.project.files) {
-        path = 'main.tex';
-      } else {
+  setActiveFile(filePath) {
+    if (!this.project?.files) return;
+    if (!(filePath in this.project.files)) {
+      const main = this.project.mainFile || 'main.tex';
+      if (main in this.project.files) filePath = main;
+      else {
         const first = Object.keys(this.project.files)[0];
-        if (first) path = first;
-        else return;
+        if (!first) return;
+        filePath = first;
       }
     }
-    this.activeFile = path;
-    if (!this.openTabs.includes(path)) {
-      this.openTabs.push(path);
+    this.activeFile = filePath;
+    if (!this.openTabs.includes(filePath)) {
+      this.openTabs.push(filePath);
       this.emit('onTabsChanged', { tabs: this.openTabs, active: this.activeFile });
     }
     this.save();
-    this.emit('onActiveFileChanged', { path, content: this.project.files[path] ?? '' });
+    this.emit('onActiveFileChanged', { path: filePath, content: this.project.files[filePath] ?? '' });
   }
 
   duplicateFile(sourcePath) {
-    if (!this.project || !this.project.files || !(sourcePath in this.project.files)) return;
+    if (!this.project?.files || !(sourcePath in this.project.files)) return;
     const ext = sourcePath.includes('.') ? sourcePath.substring(sourcePath.lastIndexOf('.')) : '.tex';
     const base = sourcePath.substring(0, sourcePath.length - ext.length);
     let newPath = `${base}_copy${ext}`;
@@ -243,9 +490,9 @@ export class FileManager {
     return newPath;
   }
 
-  downloadSingleFile(path) {
-    if (!this.project || !this.project.files || !(path in this.project.files)) return;
-    const content = this.project.files[path] ?? '';
+  downloadSingleFile(filePath) {
+    if (!this.project?.files || !(filePath in this.project.files)) return;
+    const content = this.project.files[filePath] ?? '';
     let blob;
     if (typeof content === 'string' && content.startsWith('data:')) {
       const b64 = content.split(';base64,')[1];
@@ -258,7 +505,7 @@ export class FileManager {
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = path.includes('/') ? path.substring(path.lastIndexOf('/') + 1) : path;
+    a.download = filePath.includes('/') ? filePath.substring(filePath.lastIndexOf('/') + 1) : filePath;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -276,22 +523,20 @@ export class FileManager {
     const idx = this.openTabs.indexOf(refPath);
     if (idx !== -1) {
       this.openTabs = this.openTabs.slice(0, idx + 1);
-      if (!this.openTabs.includes(this.activeFile)) {
-        this.setActiveFile(refPath);
-      }
+      if (!this.openTabs.includes(this.activeFile)) this.setActiveFile(refPath);
       this.save();
       this.emit('onTabsChanged', { tabs: this.openTabs, active: this.activeFile });
     }
   }
 
   closeAllTabs() {
-    this.openTabs = ['main.tex'];
-    this.setActiveFile('main.tex');
+    const main = this.project.mainFile || 'main.tex';
+    this.openTabs = [main];
+    this.setActiveFile(main);
     this.save();
     this.emit('onTabsChanged', { tabs: this.openTabs, active: this.activeFile });
   }
 
-  // Project Analytics & Statistics
   getProjectStats() {
     const files = this.getFiles();
     let totalWords = 0;
@@ -306,7 +551,7 @@ export class FileManager {
 
       let fileWords = 0;
       let fileChars = 0;
-      let lineCount = content.split('\n').length;
+      const lineCount = content.startsWith('data:') ? 0 : content.split('\n').length;
 
       if (name.endsWith('.tex')) {
         texCount++;
@@ -316,26 +561,25 @@ export class FileManager {
           .replace(/[{}()\[\]\\$=_#&^~]/g, ' ');
         const words = (textOnly.match(/[\w\u0980-\u09FF]+/g) || []).length;
         fileWords = words;
-        fileChars = textOnly.length;
+        fileChars = textOnly.replace(/\s+/g, '').length;
         totalWords += words;
-        totalChars += textOnly.length;
+        totalChars += fileChars;
       } else if (name.endsWith('.bib')) {
         const matches = content.match(/@\w+\s*\{/g);
         const count = matches ? matches.length : 0;
         bibEntries += count;
-        fileWords = count; // for bib, show entry count
+        fileWords = count;
       }
 
       filesBreakdown.push({
         file: name,
-        type: name.endsWith('.tex') ? 'TeX' : name.endsWith('.bib') ? 'Bib' : 'Other',
+        type: name.endsWith('.tex') ? 'TeX' : name.endsWith('.bib') ? 'Bib' : 'Asset',
         words: fileWords,
         chars: fileChars,
         lines: lineCount
       });
     }
 
-    // Sort files by words descending
     filesBreakdown.sort((a, b) => b.words - a.words);
 
     return {
@@ -352,9 +596,7 @@ export class FileManager {
   }
 
   on(event, callback) {
-    if (this.listeners[event]) {
-      this.listeners[event].push(callback);
-    }
+    if (this.listeners[event]) this.listeners[event].push(callback);
   }
 
   emit(event, data) {
@@ -371,7 +613,6 @@ export class FileManager {
     this.emit('onActiveFileChanged', { path: this.activeFile, content: this.getFile(this.activeFile) });
   }
 
-  // Context Metadata Extractors for Monaco Autocomplete and Engine
   getBibEntries() {
     const bibFiles = Object.entries(this.getFiles()).filter(([n]) => n.endsWith('.bib'));
     const entries = [];
@@ -412,10 +653,7 @@ export class FileManager {
       const labelRegex = /\\label\{([^}]+)\}/g;
       let match;
       while ((match = labelRegex.exec(content)) !== null) {
-        labels.push({
-          label: match[1].trim(),
-          file: filename
-        });
+        labels.push({ label: match[1].trim(), file: filename });
       }
     }
     return labels;
@@ -425,154 +663,140 @@ export class FileManager {
     return Object.keys(this.getFiles()).filter(n => n.endsWith('.tex'));
   }
 
-  // Pure JavaScript Client-Side PKZip Archive Exporter (RFC 1951 / Standard ZIP format)
-  // Generates genuine .zip files ready for extracting in Windows, Mac, or uploading to Overleaf!
-  exportZip() {
+  stripTexComments(tex) {
+    return tex
+      .split('\n')
+      .map(line => {
+        // Remove unescaped % comments
+        let out = '';
+        for (let i = 0; i < line.length; i++) {
+          if (line[i] === '%' && (i === 0 || line[i - 1] !== '\\')) {
+            break;
+          }
+          out += line[i];
+        }
+        return out.replace(/\s+$/, '');
+      })
+      .join('\n');
+  }
+
+  exportZip({ stripComments = false, suffix = 'source' } = {}) {
     const files = this.getFiles();
     const fileEntries = [];
     const encoder = new TextEncoder();
 
-    for (const [rawPath, content] of Object.entries(files)) {
+    for (const [rawPath, rawContent] of Object.entries(files)) {
       if (rawPath.endsWith('.gitkeep')) continue;
-      const path = rawPath.replace(/\\/g, '/');
+      const cleanPath = rawPath.replace(/\\/g, '/');
       let dataBytes;
 
-      if (typeof content === 'string') {
-        if (content.startsWith('data:') && content.includes(';base64,')) {
-          // Binary base64 data (e.g. uploaded images)
-          const b64 = content.split(';base64,')[1];
+      if (typeof rawContent === 'string') {
+        if (rawContent.startsWith('data:') && rawContent.includes(';base64,')) {
+          const b64 = rawContent.split(';base64,')[1];
           const binStr = atob(b64);
           dataBytes = new Uint8Array(binStr.length);
           for (let i = 0; i < binStr.length; i++) dataBytes[i] = binStr.charCodeAt(i);
         } else {
-          dataBytes = encoder.encode(content);
+          const textToWrite = (stripComments && cleanPath.endsWith('.tex'))
+            ? this.stripTexComments(rawContent)
+            : rawContent;
+          dataBytes = encoder.encode(textToWrite);
         }
       } else {
         dataBytes = new Uint8Array(0);
       }
 
-      const pathBytes = encoder.encode(path);
+      const pathBytes = encoder.encode(cleanPath);
       const crc = this.computeCRC32(dataBytes);
-
-      fileEntries.push({
-        path,
-        pathBytes,
-        dataBytes,
-        crc,
-        size: dataBytes.length
-      });
+      fileEntries.push({ path: cleanPath, pathBytes, dataBytes, crc, size: dataBytes.length });
     }
 
-    // Build ZIP binary blocks
     let localHeadersSize = 0;
-    for (const f of fileEntries) {
-      localHeadersSize += 30 + f.pathBytes.length + f.size;
-    }
-
     let centralDirSize = 0;
     for (const f of fileEntries) {
+      localHeadersSize += 30 + f.pathBytes.length + f.size;
       centralDirSize += 46 + f.pathBytes.length;
     }
 
-    const totalZipSize = localHeadersSize + centralDirSize + 22;
-    const zipBuffer = new Uint8Array(totalZipSize);
+    const zipBuffer = new Uint8Array(localHeadersSize + centralDirSize + 22);
     const view = new DataView(zipBuffer.buffer);
-
     let offset = 0;
     const centralOffsets = [];
 
-    // Write Local File Headers & Data
     for (const f of fileEntries) {
       centralOffsets.push(offset);
-
-      // Local Header Signature: 0x04034b50
       view.setUint32(offset, 0x04034b50, true);
-      view.setUint16(offset + 4, 20, true); // version needed to extract
-      view.setUint16(offset + 6, 0, true);  // general purpose bit flag
-      view.setUint16(offset + 8, 0, true);  // compression method (0 = store)
-      view.setUint16(offset + 10, 0x5421, true); // last mod time
-      view.setUint16(offset + 12, 0x5421, true); // last mod date
-      view.setUint32(offset + 14, f.crc, true);  // CRC-32
-      view.setUint32(offset + 18, f.size, true); // compressed size
-      view.setUint32(offset + 22, f.size, true); // uncompressed size
-      view.setUint16(offset + 26, f.pathBytes.length, true); // filename length
-      view.setUint16(offset + 28, 0, true); // extra field length
+      view.setUint16(offset + 4, 20, true);
+      view.setUint16(offset + 6, 0, true);
+      view.setUint16(offset + 8, 0, true);
+      view.setUint16(offset + 10, 0x5421, true);
+      view.setUint16(offset + 12, 0x5421, true);
+      view.setUint32(offset + 14, f.crc, true);
+      view.setUint32(offset + 18, f.size, true);
+      view.setUint32(offset + 22, f.size, true);
+      view.setUint16(offset + 26, f.pathBytes.length, true);
+      view.setUint16(offset + 28, 0, true);
       offset += 30;
-
-      // File name
       zipBuffer.set(f.pathBytes, offset);
       offset += f.pathBytes.length;
-
-      // File data
       zipBuffer.set(f.dataBytes, offset);
       offset += f.size;
     }
 
     const centralDirStartOffset = offset;
-
-    // Write Central Directory Headers
     for (let i = 0; i < fileEntries.length; i++) {
       const f = fileEntries[i];
-      const localHeaderOffset = centralOffsets[i];
-
-      // Central Directory Header Signature: 0x02014b50
       view.setUint32(offset, 0x02014b50, true);
-      view.setUint16(offset + 4, 20, true); // version made by
-      view.setUint16(offset + 6, 20, true); // version needed
-      view.setUint16(offset + 8, 0, true);  // general purpose bit flag
-      view.setUint16(offset + 10, 0, true); // compression method (0)
-      view.setUint16(offset + 12, 0x5421, true); // mod time
-      view.setUint16(offset + 14, 0x5421, true); // mod date
-      view.setUint32(offset + 16, f.crc, true);  // CRC-32
-      view.setUint32(offset + 20, f.size, true); // compressed size
-      view.setUint32(offset + 24, f.size, true); // uncompressed size
-      view.setUint16(offset + 28, f.pathBytes.length, true); // filename length
-      view.setUint16(offset + 30, 0, true); // extra field length
-      view.setUint16(offset + 32, 0, true); // comment length
-      view.setUint16(offset + 34, 0, true); // disk number start
-      view.setUint16(offset + 36, 0, true); // internal file attributes
-      view.setUint32(offset + 38, 0, true); // external file attributes
-      view.setUint32(offset + 42, localHeaderOffset, true); // relative offset of local header
+      view.setUint16(offset + 4, 20, true);
+      view.setUint16(offset + 6, 20, true);
+      view.setUint16(offset + 8, 0, true);
+      view.setUint16(offset + 10, 0, true);
+      view.setUint16(offset + 12, 0x5421, true);
+      view.setUint16(offset + 14, 0x5421, true);
+      view.setUint32(offset + 16, f.crc, true);
+      view.setUint32(offset + 20, f.size, true);
+      view.setUint32(offset + 24, f.size, true);
+      view.setUint16(offset + 28, f.pathBytes.length, true);
+      view.setUint16(offset + 30, 0, true);
+      view.setUint16(offset + 32, 0, true);
+      view.setUint16(offset + 34, 0, true);
+      view.setUint16(offset + 36, 0, true);
+      view.setUint32(offset + 38, 0, true);
+      view.setUint32(offset + 42, centralOffsets[i], true);
       offset += 46;
-
       zipBuffer.set(f.pathBytes, offset);
       offset += f.pathBytes.length;
     }
 
-    // Write End of Central Directory Record: 0x06054b50
     view.setUint32(offset, 0x06054b50, true);
-    view.setUint16(offset + 4, 0, true); // disk number
-    view.setUint16(offset + 6, 0, true); // disk with central directory
-    view.setUint16(offset + 8, fileEntries.length, true); // total entries on disk
-    view.setUint16(offset + 10, fileEntries.length, true); // total entries overall
-    view.setUint32(offset + 12, centralDirSize, true); // size of central directory
-    view.setUint32(offset + 16, centralDirStartOffset, true); // offset of central directory
-    view.setUint16(offset + 20, 0, true); // ZIP comment length
+    view.setUint16(offset + 4, 0, true);
+    view.setUint16(offset + 6, 0, true);
+    view.setUint16(offset + 8, fileEntries.length, true);
+    view.setUint16(offset + 10, fileEntries.length, true);
+    view.setUint32(offset + 12, centralDirSize, true);
+    view.setUint32(offset + 16, centralDirStartOffset, true);
+    view.setUint16(offset + 20, 0, true);
 
     const blob = new Blob([zipBuffer], { type: 'application/zip' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (this.project.name.replace(/\s+/g, '_').toLowerCase()) + '_latexleaf_source.zip';
+    a.download = `${(this.project.name || 'project').replace(/\s+/g, '_').toLowerCase()}_${suffix}.zip`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(a.href);
   }
 
-  // Standard CRC32 table calculator
   computeCRC32(bytes) {
     if (!FileManager._crcTable) {
       const table = new Uint32Array(256);
       for (let i = 0; i < 256; i++) {
         let c = i;
-        for (let k = 0; k < 8; k++) {
-          c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
-        }
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
         table[i] = c >>> 0;
       }
       FileManager._crcTable = table;
     }
-
     const table = FileManager._crcTable;
     let crc = 0xFFFFFFFF;
     for (let i = 0; i < bytes.length; i++) {
@@ -582,55 +806,45 @@ export class FileManager {
   }
 
   // --- Version History / Snapshots ---
-  createSnapshot(title = 'Manual Snapshot') {
+  createSnapshot(title = 'Manual Snapshot', authorName = 'Workspace Owner') {
     if (!this.project) return null;
-    if (!this.project.history) {
-      this.project.history = [];
-    }
+    if (!this.project.history) this.project.history = [];
     const snapshot = {
       id: 'snap_' + Date.now(),
       timestamp: Date.now(),
-      title: title,
-      author: 'Author (You)',
+      title,
+      author: authorName,
       files: JSON.parse(JSON.stringify(this.project.files))
     };
     this.project.history.unshift(snapshot);
     if (this.project.history.length > 30) {
       this.project.history = this.project.history.slice(0, 30);
     }
-    this.save();
+    this.save(true);
     return snapshot;
   }
 
   getSnapshots() {
     if (!this.project) return [];
-    if (!this.project.history || this.project.history.length === 0) {
-      // Seed initial history item if empty
-      this.createSnapshot('Project Initialized / Template Loaded');
-    }
+    if (!this.project.history) this.project.history = [];
     return this.project.history;
   }
 
-  restoreSnapshot(id) {
-    if (!this.project || !this.project.history) return false;
+  restoreSnapshot(id, authorName = 'Workspace Owner') {
+    if (!this.project?.history) return false;
     const snap = this.project.history.find(s => s.id === id);
     if (!snap) return false;
-    this.createSnapshot('Checkpoint before Restore');
+    this.createSnapshot('Checkpoint before Restore', authorName);
     this.project.files = JSON.parse(JSON.stringify(snap.files));
-    this.save();
+    this.save(true);
     this.notifyAll();
     return true;
   }
 
-  // --- Document Reviews & Inline Comments ---
+  // --- Real Review Comments ---
   getReviewComments() {
     if (!this.project) return [];
-    if (!this.project.comments) {
-      this.project.comments = [
-        { id: 'c1', file: 'sections/thresholds.tex', line: 41, author: 'Dr. Thorne', text: 'Verify citation key Kitaev2003 with the bib database.', time: '1 hour ago', resolved: false },
-        { id: 'c2', file: 'sections/introduction.tex', line: 112, author: 'S. V. Chen', text: 'Underfull hbox warning here; rephrase sentence to balance line wrap.', time: '3 hours ago', resolved: false }
-      ];
-    }
+    if (!this.project.comments) this.project.comments = [];
     return this.project.comments;
   }
 
@@ -641,45 +855,33 @@ export class FileManager {
       id: 'c_' + Date.now(),
       file: file || this.activeFile,
       line: parseInt(line, 10) || 1,
-      author: author || 'Current User',
-      text: text,
-      time: 'Just now',
+      author: author || 'Reviewer',
+      text,
+      time: new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
       resolved: false
     };
     this.project.comments.unshift(comment);
-    this.save();
+    this.save(true);
     return comment;
   }
 
   toggleResolveComment(id) {
-    if (!this.project || !this.project.comments) return;
+    if (!this.project?.comments) return;
     const c = this.project.comments.find(x => x.id === id);
     if (c) {
       c.resolved = !c.resolved;
-      this.save();
+      this.save(true);
     }
   }
 
-  // --- Real-time Word & Page Count Analytics ---
+  deleteReviewComment(id) {
+    if (!this.project?.comments) return;
+    this.project.comments = this.project.comments.filter(x => x.id !== id);
+    this.save(true);
+  }
+
   getWordCount() {
-    if (!this.project || !this.project.files) return { words: 0, pages: 1 };
-    let totalWords = 0;
-    for (const [path, content] of Object.entries(this.project.files)) {
-      if (path.endsWith('.tex') && typeof content === 'string') {
-        // Strip comments and LaTeX commands
-        const cleanText = content
-          .replace(/%.*$/gm, '')
-          .replace(/\\[a-zA-Z]+(\[[^\]]*\])?(\{[^\}]*\})?/g, ' ')
-          .replace(/[\{\}\$]/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        if (cleanText) {
-          totalWords += cleanText.split(/\s+/).length;
-        }
-      }
-    }
-    const estimatedPages = Math.max(1, Math.ceil(totalWords / 450));
-    return { words: totalWords, pages: estimatedPages };
+    const stats = this.getProjectStats();
+    return { words: stats.totalWords, pages: stats.estimatedPrintedPages };
   }
 }
-

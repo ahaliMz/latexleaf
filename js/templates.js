@@ -94,48 +94,40 @@ topology into an asymmetric square-octagon tiling.
 This preserves sub-system fault paths while elevating the theoretical
 hashing bound for topological memory retention.
 
-% Additional calibration parameters
-% \\cite{Kitaev2003unmatched}
-
 % --- Section III: Logical Error Scaling Under Bias ---
 
 \\section{Anisotropic Threshold Scaling}\\label{sec:thresholds}
 
-
-Under biased Pauli dephasing noise, the standard planar surface code \\cite{Kitaev2003unmatched}
-
-demonstrates an asymmetric error chain growth rate. Following the
-modified stabilizer formalism proposed in \\cite{Aliferis2006quantum},
-
-the non-commuting stabilizer terms over the rotated square-octagon
-
-
-
-
-
+Under biased Pauli dephasing noise, the standard planar surface code \\cite{Kitaev2003fault} demonstrates an asymmetric error chain growth rate. Following the modified stabilizer formalism proposed in \\cite{Aliferis2006quantum}, the non-commuting stabilizer terms over the rotated square-octagon lattice are:
 
 \\begin{equation}\\label{eq:hamiltonian}
-
 \\mathcal{H} = - J_e \\sum_{s \\in \\mathcal{S}} A_s - J_m \\sum_{p \\in \\mathcal{P}} B_p + \\lambda \\sum_{j} Z_j
-
 \\end{equation}
 
+where $A_s = \\prod_{i \\in \\partial s} X_i$ represents the star operator and $B_p$ corresponds to the plaquette projector. In Fig.~\\ref{fig:threshold_scaling}, we summarize the empirical decoding threshold $p_{\\mathrm{th}}$ obtained via minimum-weight perfect matching (MWPM) across $10^6$ Monte Carlo rounds.
 
-where $A_s = \\prod_{i \\in \\partial s} X_i$ represents the star operator and $B_p$
-
-corresponds to the plaquette projector. In Fig.~\\ref{fig:threshold_scaling}, we plot
-
-the empirical decoding threshold $p_{\\mathrm{th}}$ obtained via
-
-perfect-matching (MWPM) across $10^6$ Monte Carlo rounds.
+\\begin{figure}[htbp]
+\\centering
+\\includegraphics[width=0.85\\linewidth]{figures/lattice_2d.png}
+\\caption{Threshold crossing scaling under biased dephasing noise ($\\eta = 1008$).}
+\\label{fig:threshold_scaling}
+\\end{figure}
 `,
       "sections/discussion.tex": `\\section{Discussion & Outlook}\\label{sec:discussion}
 
 The demonstrated threshold crossing at $p_{\\mathrm{th}} \\approx 0.0488$ confirms that anisotropic noise bias can be leveraged directly by tailoring stabilizer geometry without requiring active gauge conversions.
 `,
-      "figures/fig1_threshold.pdf": "% PDF vector plot asset: Threshold crossing curves",
-      "figures/lattice_2d.png": "% PNG raster asset: 2D square-octagon lattice",
-      "references.bib": `@article{Aliferis2006quantum,
+      "references.bib": `@article{Kitaev2003fault,
+  title={Fault-tolerant quantum computation by anyons},
+  author={Kitaev, A. Yu.},
+  journal={Annals of Physics},
+  volume={303},
+  number={1},
+  pages={2--30},
+  year={2003}
+}
+
+@article{Aliferis2006quantum,
   title={Quantum accuracy threshold for concatenated distance-three codes},
   author={Aliferis, Panos and Gottesman, Daniel and Preskill, John},
   journal={Quantum Information & Computation},

@@ -152,23 +152,8 @@ export class PDFViewer {
   scrollToPageAndHighlight(pageNum, targetRect = null) {
     const pageData = this.pagesRendered.get(pageNum);
     if (!pageData) {
-      this.currentPage = pageNum;
-      this.onPageChange(this.currentPage, this.totalPages || 18);
-      const sheet = document.getElementById('prlPaperSheet');
-      if (sheet && this.viewport) {
-        sheet.classList.remove('pdf-page-transition');
-        void sheet.offsetWidth; // Trigger reflow for animation restart
-        sheet.classList.add('pdf-page-transition');
-        setTimeout(() => sheet.classList.remove('pdf-page-transition'), 280);
-
-        const total = this.totalPages || 18;
-        const scrollFraction = Math.max(0, (pageNum - 1) / Math.max(1, total - 1));
-        const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
-        this.viewport.scrollTo({
-          top: scrollFraction * maxScroll,
-          behavior: 'smooth'
-        });
-      }
+      this.currentPage = Math.max(1, Math.min(pageNum, this.totalPages || 1));
+      this.onPageChange(this.currentPage, this.totalPages || 1);
       return;
     }
 
@@ -278,14 +263,7 @@ export class PDFViewer {
         const containerWidth = this.viewport.clientWidth - 48;
         const baseWidth = firstPage.viewport.width / this.scale;
         this.setScale(containerWidth / baseWidth);
-        return;
       }
-    }
-    const sheet = document.getElementById('prlPaperSheet');
-    if (sheet && this.viewport) {
-      const containerWidth = this.viewport.clientWidth - 32;
-      const baseWidth = 650;
-      this.setScale(Math.min(1.5, Math.max(0.6, containerWidth / baseWidth)));
     }
   }
 
@@ -294,12 +272,6 @@ export class PDFViewer {
     if (this.pdfDoc) {
       for (let pageNum = 1; pageNum <= this.totalPages; pageNum++) {
         await this.renderPage(pageNum);
-      }
-    } else {
-      const sheet = document.getElementById('prlPaperSheet');
-      if (sheet) {
-        sheet.style.transform = `scale(${this.scale})`;
-        sheet.style.transformOrigin = 'top center';
       }
     }
     this.onScaleChange(this.scale);
@@ -381,40 +353,19 @@ export class PDFViewer {
     let matchCount = 0;
     let firstMatch = null;
 
-    // 1. Search inside rendered PDF.js text layers
+    // Search inside rendered PDF.js text layers
     const textSpans = this.viewport.querySelectorAll('.pdf-text-layer span');
-    if (textSpans.length > 0) {
-      for (const span of textSpans) {
-        if ((span.textContent || '').toLowerCase().includes(q)) {
-          matchCount++;
-          span.classList.add('pdf-search-match');
-          span.style.backgroundColor = 'rgba(250, 204, 21, 0.45)';
-          span.style.outline = '1px solid #ca8a04';
-          if (!firstMatch) firstMatch = span;
-        }
+    for (const span of textSpans) {
+      if ((span.textContent || '').toLowerCase().includes(q)) {
+        matchCount++;
+        span.classList.add('pdf-search-match');
+        span.style.backgroundColor = 'rgba(250, 204, 21, 0.45)';
+        span.style.outline = '1px solid #ca8a04';
+        if (!firstMatch) firstMatch = span;
       }
-      if (firstMatch) {
-        firstMatch.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      return matchCount;
     }
-
-    // 2. Fallback: Search in HTML sheet preview if present
-    const sheet = this.viewport.querySelector('.prl-paper-sheet');
-    if (sheet) {
-      const elements = sheet.querySelectorAll('p, h1, div.prl-authors, div.prl-affiliations, div.prl-equation');
-      for (const el of elements) {
-        if (el.textContent.toLowerCase().includes(q)) {
-          matchCount++;
-          el.classList.add('pdf-search-match');
-          el.style.outline = '2px solid #2563eb';
-          el.style.backgroundColor = 'rgba(37, 99, 235, 0.1)';
-          if (!firstMatch) firstMatch = el;
-        }
-      }
-      if (firstMatch) {
-        firstMatch.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+    if (firstMatch) {
+      firstMatch.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     return matchCount;
   }

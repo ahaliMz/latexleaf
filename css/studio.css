@@ -4957,3 +4957,79 @@ button, input, select, textarea {
 [data-theme="dark"] .ol-log-tab.active {
   color: var(--text-main);
 }
+
+/* Additional styles for real Projects Manager, Profile Button, AI Key Setup & Pre-Flight Checks */
+.ol-user-profile-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.ol-projects-btn {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.ai-drawer .modal-body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.project-list-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.project-list-card:hover {
+  border-color: var(--primary);
+}
+
+.project-list-card.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+}
+
+.preflight-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--card-border);
+  font-size: 12px;
+}
+
+.preflight-row:last-child {
+  border-bottom: none;
+}
+
+.preflight-status {
+  font-weight: 700;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.preflight-status.pass {
+  background: rgba(16, 185, 129, 0.15);
+  color: #16a34a;
+}
+
+.preflight-status.fail {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}

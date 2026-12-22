@@ -1,4 +1,7 @@
-// AI Compositor & Humanize Pass with Side-by-Side Monaco Diff Viewer
+// AI Compositor & LaTeX Structural Tools with Side-by-Side Monaco Diff Viewer
+// Connects to /api/ai/compose (Gemini / OpenAI) for real LLM editing, plus deterministic LaTeX table & equation formatters.
+
+const AI_SETTINGS_KEY = 'latexleaf_ai_settings';
 
 export class AICompositor {
   constructor(options = {}) {
@@ -7,107 +10,150 @@ export class AICompositor {
     this.currentOriginal = '';
     this.currentModified = '';
     this.onApplyDiff = options.onApplyDiff || (() => {});
+    this.settings = this.loadSettings();
+  }
+
+  loadSettings() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(AI_SETTINGS_KEY);
+        if (raw) return JSON.parse(raw);
+      }
+    } catch {}
+    return { provider: 'gemini', apiKey: '', model: '' };
+  }
+
+  saveSettings({ provider, apiKey, model }) {
+    this.settings = {
+      provider: provider || 'gemini',
+      apiKey: (apiKey || '').trim(),
+      model: (model || '').trim()
+    };
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify(this.settings));
+      }
+    } catch {}
+  }
+
+  hasClientKey() {
+    return Boolean(this.settings?.apiKey);
   }
 
   setMonaco(monacoInstance) {
     this.monaco = monacoInstance;
   }
 
-  // Fact-preserving Humanizer Pass
-  // Strips ChatGPT clichés, balances sentence rhythm, preserves all citations/equations
-  humanizePass(text, strength = 1) {
-    let result = text;
+  async compose({ action, text, customPrompt = '' }) {
+    try {
+      const res = await fetch('/api/ai/compose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          text,
+          customPrompt,
+          provider: this.settings.provider,
+          apiKey: this.settings.apiKey,
+          model: this.settings.model
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.output) {
+        return { success: true, output: data.output, mode: 'live-ai', provider: data.provider };
+      }
 
-    const cliches = [
-      { pattern: /\b(delves into|delve into)\b/gi, replacement: "investigates" },
-      { pattern: /\b(in the realm of)\b/gi, replacement: "in" },
-      { pattern: /\b(plays a (crucial|vital|pivotal) role in)\b/gi, replacement: "is essential for" },
-      { pattern: /\b(it is important to note that|it should be noted that)\b/gi, replacement: "notably," },
-      { pattern: /\b(a testament to)\b/gi, replacement: "evidence of" },
-      { pattern: /\b(moreover,|furthermore,)\b/gi, replacement: "additionally," },
-      { pattern: /\b(stands as a)\b/gi, replacement: "serves as a" },
-      { pattern: /\b(harnessing the power of)\b/gi, replacement: "utilizing" },
-      { pattern: /\b(in order to)\b/gi, replacement: "to" },
-      { pattern: /\b(sheds light on)\b/gi, replacement: "clarifies" },
-      { pattern: /\b(tapestry of)\b/gi, replacement: "combination of" },
-      { pattern: /\b(beacon of)\b/gi, replacement: "model for" },
-      { pattern: /\b(game-changer|revolutionary)\b/gi, replacement: "significant advancement" }
-    ];
+      if (data.needsApiKey) {
+        // Structural tools (equation / tabular data parsing) work deterministically without inventing data
+        if (action === 'equation') {
+          return { success: true, output: this.formatEquation(text), mode: 'deterministic' };
+        }
+        if (action === 'table') {
+          return { success: true, output: this.parseDataToLatexTable(text), mode: 'deterministic' };
+        }
+        return { success: false, needsApiKey: true, message: data.message };
+      }
 
-    for (const item of cliches) {
-      result = result.replace(item.pattern, item.replacement);
+      return { success: false, message: data.message || 'AI composition failed.' };
+    } catch (err) {
+      if (action === 'equation') return { success: true, output: this.formatEquation(text), mode: 'deterministic' };
+      if (action === 'table') return { success: true, output: this.parseDataToLatexTable(text), mode: 'deterministic' };
+      return { success: false, message: err.message || 'Unable to reach AI server.' };
     }
-
-    if (strength >= 1) {
-      // Varies sentence cadence by adjusting overly rigid passive formulations
-      result = result.replace(/\bIt can be observed that\b/gi, "We observe that");
-      result = result.replace(/\bDue to the fact that\b/gi, "Because");
-      result = result.replace(/\bAt this point in time\b/gi, "Currently");
-    }
-
-    return result;
   }
 
-  // Academic Rephrase
-  rephraseAcademic(text) {
-    let out = text;
-    out = out.replace(/\b(a lot of|lots of)\b/gi, "numerous");
-    out = out.replace(/\b(got|get)\b/gi, "obtained");
-    out = out.replace(/\b(good)\b/gi, "effective");
-    out = out.replace(/\b(bad)\b/gi, "suboptimal");
-    out = out.replace(/\b(showed)\b/gi, "demonstrated");
-    out = out.replace(/\b(can't)\b/gi, "cannot");
-    out = out.replace(/\b(don't)\b/gi, "do not");
-    out = out.replace(/\b(won't)\b/gi, "will not");
-    return this.humanizePass(out, 1);
-  }
-
-  // Equation Formatter
+  // Deterministic Equation Formatter (never alters math expressions)
   formatEquation(rawMath) {
-    const clean = rawMath.trim().replace(/^\\begin\{equation\}/, '').replace(/\\end\{equation\}$/, '').trim();
-    return `\\begin{equation}\n    ${clean || 'y = \\sum_{i=1}^{n} w_i x_i + b'}\n    \\label{eq:formulation}\n\\end{equation}`;
-  }
+    const clean = String(rawMath || '')
+      .trim()
+      .replace(/^\\begin\{equation\*?\}\s*/, '')
+      .replace(/\s*\\end\{equation\*?\}$/, '')
+      .replace(/^\$\$\s*|\s*\$\$$/g, '')
+      .trim();
 
-  // LaTeX Table Builder
-  generateTable(description) {
-    return `\\begin{table}[htbp]
-\\centering
-\\caption{Comparative Performance Evaluation}
-\\label{tab:evaluation}
-\\begin{tabular}{lccc}
-\\toprule
-\\textbf{Method / Model} & \\textbf{Precision (\\%)} & \\textbf{Recall (\\%)} & \\textbf{F1-Score} \\\\
-\\midrule
-Baseline Method & 92.4 & 89.1 & 0.907 \\\\
-Alternative Approach & 95.1 & 93.6 & 0.943 \\\\
-\\textbf{Latexleaf Proposed} & \\textbf{98.6} & \\textbf{97.8} & \\textbf{0.982} \\\\
-\\bottomrule
-\\end{tabular}
-\\end{table}`;
-  }
-
-  // BUBT / BAETE Thesis Alignment Pass
-  alignBubtThesis(text) {
-    let out = text;
-    out = out.replace(/\bprogram outcomes\b/gi, "Program Outcomes (POs)");
-    out = out.replace(/\bcomplex engineering problems\b/gi, "Complex Engineering Problems (WP)");
-    out = out.replace(/\boutcome based education\b/gi, "Outcome-Based Education (OBE)");
-    return out;
-  }
-
-  // Open the side-by-side Monaco Diff Viewer
-  openDiffModal(originalText, modifiedText, modalOverlay, diffContainerEl) {
-    if (!this.monaco) {
-      alert("Monaco editor not initialized for diff view.");
-      return;
+    if (clean.includes('\n') || clean.includes('\\\\')) {
+      const lines = clean.split('\n').map(l => l.trim()).filter(Boolean).join(' \\\\\n    ');
+      return `\\begin{align}\n    ${lines}\n\\end{align}`;
     }
+
+    return `\\begin{equation}\n    ${clean || '% enter equation'}\n    \\label{eq:new_equation}\n\\end{equation}`;
+  }
+
+  // Deterministic Data-to-LaTeX Table Converter (parses real CSV, TSV, or Markdown pipe rows)
+  parseDataToLatexTable(rawInput) {
+    const lines = String(rawInput || '')
+      .split('\n')
+      .map(l => l.trim())
+      .filter(l => l && !/^\|?[\s:-]+\|[\s|:-]*$/.test(l));
+
+    let rows = [];
+    if (lines.length > 0) {
+      const sample = lines[0];
+      const sep = sample.includes('\t') ? '\t' : sample.includes('|') ? '|' : sample.includes(',') ? ',' : null;
+      if (sep) {
+        rows = lines.map(line => {
+          let cells = line.split(sep).map(c => c.trim());
+          if (sep === '|') {
+            if (cells[0] === '') cells.shift();
+            if (cells[cells.length - 1] === '') cells.pop();
+          }
+          return cells;
+        }).filter(r => r.length > 1);
+      }
+    }
+
+    if (rows.length === 0) {
+      return `\\begin{table}[htbp]\n\\centering\n\\caption{Table Caption}\n\\label{tab:data}\n\\begin{tabular}{lcc}\n\\toprule\n\\textbf{Column 1} & \\textbf{Column 2} & \\textbf{Column 3} \\\\\n\\midrule\n & & \\\\\n\\bottomrule\n\\end{tabular}\n\\end{table}`;
+    }
+
+    const colCount = Math.max(...rows.map(r => r.length));
+    const colSpec = 'l' + 'c'.repeat(Math.max(0, colCount - 1));
+    const header = rows[0].map(h => `\\textbf{${h}}`).join(' & ') + ' \\\\';
+    const bodyRows = rows.slice(1).map(r => {
+      const padded = [...r];
+      while (padded.length < colCount) padded.push('');
+      return padded.join(' & ') + ' \\\\';
+    });
+
+    return `\\begin{table}[htbp]\n\\centering\n\\caption{Table Caption}\n\\label{tab:data}\n\\begin{tabular}{${colSpec}}\n\\toprule\n${header}\n\\midrule\n${bodyRows.join('\n') || ' & '.repeat(colCount - 1) + ' \\\\'}\n\\bottomrule\n\\end{tabular}\n\\end{table}`;
+  }
+
+  // Legacy helper kept for pure-JS unit imports
+  humanizePass(text) {
+    return String(text || '')
+      .replace(/\b(delves into|delve into)\b/gi, 'investigates')
+      .replace(/\b(in the realm of)\b/gi, 'in')
+      .replace(/\b(plays a (crucial|vital|pivotal) role in)\b/gi, 'is essential for')
+      .replace(/\b(it is important to note that|it should be noted that)\b/gi, 'notably,');
+  }
+
+  openDiffModal(originalText, modifiedText, modalOverlay, diffContainerEl) {
+    if (!this.monaco) return;
 
     this.currentOriginal = originalText;
     this.currentModified = modifiedText;
-
     modalOverlay.classList.add('open');
 
-    // Create or reuse Monaco Diff Editor
     if (!this.diffEditor) {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       this.diffEditor = this.monaco.editor.createDiffEditor(diffContainerEl, {
@@ -116,9 +162,12 @@ Alternative Approach & 95.1 & 93.6 & 0.943 \\\\
         automaticLayout: true,
         renderSideBySide: true,
         fontSize: 13,
-        fontFamily: "'Cascadia Code', 'Fira Code', Consolas, monospace",
+        fontFamily: "'Fira Code', 'Cascadia Code', Consolas, monospace",
         scrollBeyondLastLine: false
       });
+    } else {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      this.monaco.editor.setTheme(isDark ? 'vs-dark' : 'vs');
     }
 
     const originalModel = this.monaco.editor.createModel(originalText, 'latex');
