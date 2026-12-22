@@ -62,6 +62,7 @@
     <nav class="ol-nav-tabs" id="mainNavTabs" aria-label="Workspace views">
       <div class="ol-tab-indicator" id="olTabIndicator"></div>
       <button class="ol-nav-tab active" id="navTabEditor" data-tab="editor">Editor</button>
+      <button class="ol-nav-tab" id="navTabResources" data-tab="resources">Resources</button>
       <button class="ol-nav-tab" id="navTabHistory" data-tab="history">History</button>
       <button class="ol-nav-tab" id="navTabReview" data-tab="review">Review</button>
       <a href="landing.html" class="ol-nav-tab ol-nav-link" title="Services & Student .edu Free Tier">
@@ -120,7 +121,8 @@
 
       <!-- User Profile Button -->
       <button class="ol-user-profile-btn" id="profileAvatarBtn" title="Account & Profile">
-        <img class="ol-user-profile-avatar" src="assets/avatar.jpg" alt="User Profile" />
+        <img class="ol-user-profile-avatar" id="topbarAvatarImg" src="assets/avatar.jpg" alt="User Profile" style="display:none;" />
+        <span class="ol-avatar-circle ol-profile-initials" id="topbarAvatarInitials">G</span>
       </button>
     </div>
   </header>
@@ -1072,20 +1074,228 @@
 </div>
 
 <!-- Profile Popover -->
-<div class="ol-floating-menu" id="profilePopover" style="display:none; top:44px; right:10px; width:246px;">
+<div class="ol-floating-menu" id="profilePopover" style="display:none; top:44px; right:10px; width:256px;">
   <div class="floating-popover-profile">
     <div class="surface-box-row" style="margin-bottom:2px;">
       <div class="popover-user-name" id="popoverUserName">Guest Session</div>
       <span class="status-pill-green" id="popoverUserTier">Guest</span>
     </div>
     <div class="popover-user-email" id="popoverUserEmail">Not signed in</div>
+    <div class="popover-user-email" id="popoverUserInstitution" style="margin-top:2px; font-weight:500;"></div>
   </div>
+  <div class="context-item" id="popoverAccountBtn">👤 My Account &amp; Profile</div>
   <div class="context-item" id="popoverAuthBtn">🔐 Sign In / Create Account</div>
   <a href="landing.html" class="context-item" style="text-decoration:none; color:inherit;">🎓 Student .edu Plan &amp; Landing</a>
   <div class="context-item" id="popoverThemeToggle">🌓 Toggle Dark/Light Theme</div>
   <div class="context-item" id="popoverTemplatesBtn">📚 Academic Templates</div>
   <div class="context-item" id="popoverShortcutsBtn">⌨️ Keyboard Shortcuts</div>
   <div class="context-item" id="popoverSettingsBtn">⚙️ Project Settings</div>
+</div>
+
+<!-- User Account & Profile Center Modal -->
+<div class="modal-overlay" id="accountModal">
+  <div class="modal-dialog" style="width: 560px; max-height: 86vh;">
+    <div class="modal-header">
+      <span class="modal-title">Account &amp; Academic Profile</span>
+      <button class="icon-btn" id="closeAccountModalBtn">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="sidebar-tab-switcher" style="margin-bottom:16px; border-radius:6px; overflow:hidden;">
+        <button class="sidebar-tab-btn active" id="accountTabProfile">Profile &amp; Academic Tier</button>
+        <button class="sidebar-tab-btn" id="accountTabSecurity">Security &amp; Session</button>
+      </div>
+
+      <!-- Profile Pane -->
+      <div id="accountProfilePane">
+        <div class="surface-box" style="margin-bottom:14px; display:flex; align-items:center; gap:14px;">
+          <img id="accountAvatarPreview" src="assets/avatar.jpg" alt="Profile Avatar" class="account-avatar-lg" />
+          <div style="flex:1;">
+            <div class="surface-box-row" style="margin-bottom:4px;">
+              <span class="surface-box-title" id="accountHeaderName">User Name</span>
+              <span class="status-pill-green" id="accountTierBadge">Standard</span>
+            </div>
+            <div class="modal-subtitle-muted" id="accountTierHint" style="margin-bottom:8px;">Institutional verification status</div>
+            <div class="inline-input-row">
+              <button type="button" class="btn-secondary" id="accountAvatarUploadBtn" style="height:26px; font-size:11.5px; padding:0 10px;">Upload Photo</button>
+              <button type="button" class="btn-cancel" id="accountAvatarResetBtn" style="height:26px; font-size:11.5px; padding:0 10px;">Use Initials</button>
+              <input type="file" id="accountAvatarUpload" accept="image/*" style="display:none;" />
+            </div>
+          </div>
+        </div>
+
+        <form id="accountProfileForm">
+          <div class="account-form-grid">
+            <div class="form-group">
+              <label class="form-label" for="accountNameInput">Full Name</label>
+              <input type="text" class="form-input" id="accountNameInput" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="accountEmailInput">Academic / Personal Email</label>
+              <input type="email" class="form-input" id="accountEmailInput" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="accountInstitutionInput">University / Institution</label>
+              <input type="text" class="form-input" id="accountInstitutionInput" placeholder="e.g. BUBT / Stanford University" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="accountDepartmentInput">Department / Lab</label>
+              <input type="text" class="form-input" id="accountDepartmentInput" placeholder="e.g. Dept. of CSE" />
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+            <button type="submit" class="btn-accept-diff" style="height:32px; padding:0 16px;">Save Profile Changes</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Security & Session Pane -->
+      <div id="accountSecurityPane" style="display:none;">
+        <div class="surface-box" style="margin-bottom:14px;">
+          <span class="surface-box-title" style="display:block; margin-bottom:6px;">Account &amp; Workspace Summary</span>
+          <div class="modal-subtitle-muted" id="accountMetaSummary">Active session details</div>
+        </div>
+
+        <form id="accountPasswordForm" class="surface-box" style="margin-bottom:14px;">
+          <span class="surface-box-title" style="display:block; margin-bottom:10px;">Change Password</span>
+          <div class="form-group">
+            <label class="form-label" for="accountCurrentPassword">Current Password</label>
+            <input type="password" class="form-input" id="accountCurrentPassword" required />
+          </div>
+          <div class="account-form-grid">
+            <div class="form-group">
+              <label class="form-label" for="accountNewPassword">New Password (min 6 chars)</label>
+              <input type="password" class="form-input" id="accountNewPassword" minlength="6" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="accountConfirmPassword">Confirm New Password</label>
+              <input type="password" class="form-input" id="accountConfirmPassword" minlength="6" required />
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end;">
+            <button type="submit" class="btn-accept-diff" style="height:30px; padding:0 14px; font-size:12px;">Update Password</button>
+          </div>
+        </form>
+
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" class="btn-danger-outline" id="accountSignOutBtn">Sign Out of Current Session</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Academic Resources & Bibliography Hub Modal -->
+<div class="modal-overlay" id="academicResourcesModal">
+  <div class="modal-dialog" style="width: 780px; height: 600px; max-height: 88vh;">
+    <div class="modal-header">
+      <span class="modal-title">Academic Resources &amp; Bibliography Hub</span>
+      <button class="icon-btn" id="closeAcademicModalBtn">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex; flex-direction:column; flex:1; overflow:hidden; padding:14px 18px;">
+      <div class="sidebar-tab-switcher" style="margin-bottom:12px; border-radius:6px; overflow:hidden; flex-shrink:0;">
+        <button class="sidebar-tab-btn active" id="acadTabBib">Citations &amp; DOI/arXiv</button>
+        <button class="sidebar-tab-btn" id="acadTabLabels">Labels &amp; Cross-Refs (\ref)</button>
+        <button class="sidebar-tab-btn" id="acadTabSnippets">LaTeX Building Blocks</button>
+      </div>
+
+      <!-- Tab 1: Live DOI / arXiv / CrossRef Importer + Project BibTeX Manager -->
+      <div id="acadPaneBib" class="acad-tab-pane">
+        <div class="surface-box" style="margin-bottom:12px;">
+          <div class="surface-box-row" style="margin-bottom:6px;">
+            <span class="surface-box-title">Fetch Real Citation (DOI, arXiv ID, or Paper Title)</span>
+            <button type="button" class="btn-secondary" id="acadToggleManualBtn" style="height:24px; font-size:11px; padding:0 8px;">+ Manual BibTeX Entry</button>
+          </div>
+          <div class="inline-input-row">
+            <input type="text" id="acadSearchInput" class="form-input" placeholder="e.g. 10.1103/PhysRevLett.132.080401, 1706.03762, or 'Attention is all you need'" style="flex:1; height:30px; font-size:12px;" />
+            <button type="button" class="btn-accept-diff" id="acadSearchBtn" style="height:30px; padding:0 14px; font-size:12px;">Lookup</button>
+          </div>
+          <div id="acadSearchResults" style="margin-top:8px; display:none;"></div>
+        </div>
+
+        <!-- Manual BibTeX Builder -->
+        <form id="acadManualForm" class="surface-box" style="margin-bottom:12px; display:none;">
+          <span class="surface-box-title" style="display:block; margin-bottom:8px;">Add Manual BibTeX Entry to references.bib</span>
+          <div class="account-form-grid">
+            <div class="form-group">
+              <label class="form-label" for="manualBibType">Entry Type</label>
+              <select id="manualBibType" class="form-select" style="height:28px; font-size:12px;">
+                <option value="article">@article (Journal)</option>
+                <option value="inproceedings">@inproceedings (Conference)</option>
+                <option value="book">@book</option>
+                <option value="misc">@misc</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="manualBibKey">Citation Key</label>
+              <input type="text" id="manualBibKey" class="form-input" placeholder="e.g. smith2025deep" style="height:28px; font-size:12px;" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="manualBibAuthor">Author(s)</label>
+              <input type="text" id="manualBibAuthor" class="form-input" placeholder="Doe, John and Roe, Jane" style="height:28px; font-size:12px;" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="manualBibTitle">Title</label>
+              <input type="text" id="manualBibTitle" class="form-input" placeholder="Paper or Book Title" style="height:28px; font-size:12px;" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="manualBibVenue">Journal / Conference / Publisher</label>
+              <input type="text" id="manualBibVenue" class="form-input" placeholder="IEEE Trans. / NeurIPS" style="height:28px; font-size:12px;" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="manualBibYear">Year &amp; Pages</label>
+              <div class="inline-input-row">
+                <input type="text" id="manualBibYear" class="form-input" placeholder="2025" style="width:76px; height:28px; font-size:12px;" required />
+                <input type="text" id="manualBibPages" class="form-input" placeholder="1--12 (optional)" style="flex:1; height:28px; font-size:12px;" />
+              </div>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px;">
+            <button type="submit" class="btn-accept-diff" style="height:28px; font-size:11.5px; padding:0 12px;">Save to references.bib</button>
+          </div>
+        </form>
+
+        <!-- Active Project Bibliography List -->
+        <div class="surface-box-row" style="margin-bottom:6px;">
+          <span class="section-micro-label" style="margin:0;">Project Bibliography Entries (<span id="acadBibCount">0</span>)</span>
+          <input type="text" id="acadProjectBibFilter" class="form-input" placeholder="Filter .bib keys..." style="width:200px; height:26px; font-size:11.5px;" />
+        </div>
+        <div id="acadProjectBibList" class="acad-scroll-list"></div>
+      </div>
+
+      <!-- Tab 2: Project Labels & Cross-References -->
+      <div id="acadPaneLabels" class="acad-tab-pane" style="display:none;">
+        <div class="inline-input-row" style="margin-bottom:10px;">
+          <input type="text" id="acadLabelFilter" class="form-input" placeholder="Filter labels (e.g. eq:, fig:, sec:)..." style="flex:1; height:30px; font-size:12px;" />
+          <select id="acadLabelsPrefixSelect" class="form-select" style="width:150px; height:30px; font-size:12px;">
+            <option value="all">All Labels</option>
+            <option value="sec:">Sections (sec:)</option>
+            <option value="eq:">Equations (eq:)</option>
+            <option value="fig:">Figures (fig:)</option>
+            <option value="tab:">Tables (tab:)</option>
+            <option value="alg:">Algorithms (alg:)</option>
+          </select>
+        </div>
+        <div id="acadLabelsList" class="acad-scroll-list"></div>
+      </div>
+
+      <!-- Tab 3: Academic LaTeX Building Blocks -->
+      <div id="acadPaneSnippets" class="acad-tab-pane" style="display:none;">
+        <div class="surface-box-row" style="margin-bottom:10px;">
+          <span class="modal-subtitle-muted">Insert publication-ready LaTeX structures directly at your cursor:</span>
+          <select id="acadSnippetCatSelect" class="form-select" style="width:160px; height:28px; font-size:12px;">
+            <option value="all">All Categories</option>
+            <option value="Algorithms">Algorithms</option>
+            <option value="Figures">Figures</option>
+            <option value="Math">Math</option>
+            <option value="Tables">Tables</option>
+            <option value="Code">Code</option>
+            <option value="IEEE / Thesis">IEEE / Thesis</option>
+          </select>
+        </div>
+        <div id="acadSnippetsGrid" class="acad-scroll-list"></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Live Active Sessions Popover (populated dynamically from SSE) -->

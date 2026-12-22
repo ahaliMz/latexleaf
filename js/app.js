@@ -8,6 +8,12 @@ import { CompilerClient } from './compiler_client.js';
 import { AICompositor } from './ai_compositor.js';
 import { AuthService } from './auth_service.js';
 import { ICONS } from './icons.js';
+import {
+  ACADEMIC_SNIPPETS,
+  buildManualBibtex,
+  removeBibEntryByKey,
+  searchAcademicLiterature
+} from './academic_hub.js';
 
 class LatexleafApp {
   constructor() {
@@ -227,21 +233,48 @@ class LatexleafApp {
   renderAuthUi(user) {
     const nameEl = document.getElementById('popoverUserName');
     const emailEl = document.getElementById('popoverUserEmail');
+    const instEl = document.getElementById('popoverUserInstitution');
     const tierEl = document.getElementById('popoverUserTier');
     const authBtn = document.getElementById('popoverAuthBtn');
+    const accountBtn = document.getElementById('popoverAccountBtn');
     const revAuthor = document.getElementById('reviewAuthorInput');
+    const topImg = document.getElementById('topbarAvatarImg');
+    const topInit = document.getElementById('topbarAvatarInitials');
 
     if (user) {
       if (nameEl) nameEl.textContent = user.name;
       if (emailEl) emailEl.textContent = user.email;
+      if (instEl) instEl.textContent = [user.institution, user.department].filter(Boolean).join(' · ');
       if (tierEl) tierEl.textContent = user.isStudent ? '🎓 Student Pro' : 'Account';
       if (authBtn) authBtn.textContent = '🚪 Sign Out';
+      if (accountBtn) accountBtn.textContent = '👤 My Account & Profile';
       if (revAuthor && !revAuthor.value) revAuthor.value = user.name;
+
+      const hasCustomImg = user.avatar && user.avatar !== 'assets/avatar.jpg';
+      if (topImg && topInit) {
+        if (hasCustomImg) {
+          topImg.src = user.avatar;
+          topImg.style.display = 'block';
+          topInit.style.display = 'none';
+        } else {
+          topImg.style.display = 'none';
+          topInit.style.display = 'flex';
+          const initials = (user.name || 'U').split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase();
+          topInit.textContent = initials || 'U';
+        }
+      }
     } else {
       if (nameEl) nameEl.textContent = 'Guest Session';
       if (emailEl) emailEl.textContent = 'Not signed in';
+      if (instEl) instEl.textContent = '';
       if (tierEl) tierEl.textContent = 'Guest';
       if (authBtn) authBtn.textContent = '🔐 Sign In / Create Account';
+      if (accountBtn) accountBtn.textContent = '👤 Account (Sign In Required)';
+      if (topImg && topInit) {
+        topImg.style.display = 'none';
+        topInit.style.display = 'flex';
+        topInit.textContent = 'G';
+      }
     }
   }
 
@@ -783,7 +816,7 @@ class LatexleafApp {
       overlay.addEventListener('click', (e) => {
         if (e.target === overlay) {
           overlay.classList.remove('open');
-          if (['historyModal', 'reviewModal'].includes(overlay.id)) {
+          if (['historyModal', 'reviewModal', 'academicResourcesModal'].includes(overlay.id)) {
             this.activateEditorNavTab();
           }
         }
@@ -896,6 +929,15 @@ class LatexleafApp {
         this.closeAllPopovers();
         profilePopover.style.display = isOpen ? 'none' : 'block';
       });
+      document.getElementById('popoverAccountBtn')?.addEventListener('click', () => {
+        profilePopover.style.display = 'none';
+        if (!this.auth.currentUser) {
+          document.getElementById('authModal')?.classList.add('open');
+          this.showToast('Sign in to manage your account and profile');
+        } else {
+          this.openAccountModal();
+        }
+      });
       document.getElementById('popoverTemplatesBtn')?.addEventListener('click', () => {
         profilePopover.style.display = 'none';
         this.dom.templatesModal?.classList.add('open');
@@ -909,6 +951,9 @@ class LatexleafApp {
         this.dom.settingsModal?.classList.add('open');
       });
     }
+
+    this.bindAccountModalEvents();
+    this.bindAcademicResourcesEvents();
 
     // Collaborators Presence Popover
     const collabAvatars = document.getElementById('collabAvatarsBtn');
@@ -931,14 +976,16 @@ class LatexleafApp {
       }
     });
 
-    // Top Navigation Tabs (Editor, History, Review)
+    // Top Navigation Tabs (Editor, Resources, History, Review)
     document.querySelectorAll('.ol-nav-tab[data-tab]').forEach(tab => {
       tab.addEventListener('click', () => {
         document.querySelectorAll('.ol-nav-tab[data-tab]').forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
         this.updateNavTabIndicator(tab);
         const tabId = tab.dataset.tab;
-        if (tabId === 'history') {
+        if (tabId === 'resources') {
+          this.openAcademicResourcesModal();
+        } else if (tabId === 'history') {
           this.openHistoryModal();
         } else if (tabId === 'review') {
           this.openReviewModal();
@@ -2599,6 +2646,455 @@ class LatexleafApp {
     const tRect = activeTab.getBoundingClientRect();
     indicator.style.left = `${tRect.left - cRect.left}px`;
     indicator.style.width = `${tRect.width}px`;
+  }
+
+  // --- USER ACCOUNT & PROFILE CENTER ---
+  bindAccountModalEvents() {
+    const accountModal = document.getElementById('accountModal');
+    const tabProf = document.getElementById('accountTabProfile');
+    const tabSec = document.getElementById('accountTabSecurity');
+    const profPane = document.getElementById('accountProfilePane');
+    const secPane = document.getElementById('accountSecurityPane');
+
+    document.getElementById('closeAccountModalBtn')?.addEventListener('click', () => {
+      accountModal?.classList.remove('open');
+    });
+
+    tabProf?.addEventListener('click', () => {
+      tabProf.classList.add('active');
+      tabSec?.classList.remove('active');
+      if (profPane) profPane.style.display = 'block';
+      if (secPane) secPane.style.display = 'none';
+    });
+
+    tabSec?.addEventListener('click', () => {
+      tabSec.classList.add('active');
+      tabProf?.classList.remove('active');
+      if (profPane) profPane.style.display = 'none';
+      if (secPane) secPane.style.display = 'block';
+    });
+
+    const uploadInput = document.getElementById('accountAvatarUpload');
+    document.getElementById('accountAvatarUploadBtn')?.addEventListener('click', () => uploadInput?.click());
+    uploadInput?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        this.showToast('Avatar image must be under 2 MB', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const dataUrl = ev.target?.result;
+        if (typeof dataUrl === 'string') {
+          const preview = document.getElementById('accountAvatarPreview');
+          if (preview) preview.src = dataUrl;
+          const res = await this.auth.updateProfile({ avatar: dataUrl });
+          if (res.success) this.showToast('Profile photo updated', 'success');
+          else this.showToast(res.message, 'error');
+        }
+      };
+      reader.readAsDataURL(file);
+      uploadInput.value = '';
+    });
+
+    document.getElementById('accountAvatarResetBtn')?.addEventListener('click', async () => {
+      const res = await this.auth.updateProfile({ avatar: 'assets/avatar.jpg' });
+      const preview = document.getElementById('accountAvatarPreview');
+      if (preview) preview.src = 'assets/avatar.jpg';
+      if (res.success) this.showToast('Avatar reset to initials');
+    });
+
+    document.getElementById('accountProfileForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('accountNameInput')?.value || '';
+      const email = document.getElementById('accountEmailInput')?.value || '';
+      const institution = document.getElementById('accountInstitutionInput')?.value || '';
+      const department = document.getElementById('accountDepartmentInput')?.value || '';
+      const res = await this.auth.updateProfile({ name, email, institution, department });
+      if (res.success) {
+        this.openAccountModal();
+        this.showToast('Profile changes saved', 'success');
+      } else {
+        this.showToast(res.message, 'error');
+      }
+    });
+
+    document.getElementById('accountPasswordForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const currentPassword = document.getElementById('accountCurrentPassword')?.value || '';
+      const newPassword = document.getElementById('accountNewPassword')?.value || '';
+      const confirm = document.getElementById('accountConfirmPassword')?.value || '';
+      if (newPassword !== confirm) {
+        this.showToast('New passwords do not match', 'error');
+        return;
+      }
+      const res = await this.auth.changePassword({ currentPassword, newPassword });
+      if (res.success) {
+        document.getElementById('accountPasswordForm')?.reset();
+        this.showToast('Password updated successfully', 'success');
+      } else {
+        this.showToast(res.message, 'error');
+      }
+    });
+
+    document.getElementById('accountSignOutBtn')?.addEventListener('click', async () => {
+      accountModal?.classList.remove('open');
+      await this.auth.logout();
+      this.showToast('Signed out of session');
+    });
+  }
+
+  async openAccountModal() {
+    const user = this.auth.currentUser;
+    if (!user) return;
+    const modal = document.getElementById('accountModal');
+    if (!modal) return;
+
+    const preview = document.getElementById('accountAvatarPreview');
+    if (preview) preview.src = user.avatar || 'assets/avatar.jpg';
+
+    const headerName = document.getElementById('accountHeaderName');
+    if (headerName) headerName.textContent = user.name || 'Academic User';
+
+    const tierBadge = document.getElementById('accountTierBadge');
+    if (tierBadge) tierBadge.textContent = user.isStudent ? '🎓 Student Unlimited (.edu)' : 'Standard Account';
+
+    const tierHint = document.getElementById('accountTierHint');
+    if (tierHint) {
+      tierHint.textContent = user.isStudent
+        ? `Verified academic email (${user.email}) — Unlimited projects & collaborators enabled.`
+        : 'Use a .edu, .ac.*, or .edu.bd email to unlock verified Academic Student Pro status.';
+    }
+
+    const nameInput = document.getElementById('accountNameInput');
+    const emailInput = document.getElementById('accountEmailInput');
+    const instInput = document.getElementById('accountInstitutionInput');
+    const deptInput = document.getElementById('accountDepartmentInput');
+    if (nameInput) nameInput.value = user.name || '';
+    if (emailInput) emailInput.value = user.email || '';
+    if (instInput) instInput.value = user.institution || '';
+    if (deptInput) deptInput.value = user.department || '';
+
+    const metaSummary = document.getElementById('accountMetaSummary');
+    if (metaSummary) {
+      let projCount = 1;
+      try {
+        const list = await this.fileManager.listProjects();
+        projCount = list.length;
+      } catch {}
+      const joined = user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Active session';
+      metaSummary.textContent = `Account: ${user.email} · Created: ${joined} · Server Projects: ${projCount}`;
+    }
+
+    modal.classList.add('open');
+  }
+
+  // --- ACADEMIC RESOURCES & BIBLIOGRAPHY HUB ---
+  bindAcademicResourcesEvents() {
+    const modal = document.getElementById('academicResourcesModal');
+    const tabBib = document.getElementById('acadTabBib');
+    const tabLabels = document.getElementById('acadTabLabels');
+    const tabSnippets = document.getElementById('acadTabSnippets');
+    const paneBib = document.getElementById('acadPaneBib');
+    const paneLabels = document.getElementById('acadPaneLabels');
+    const paneSnippets = document.getElementById('acadPaneSnippets');
+
+    const switchAcadTab = (which) => {
+      [tabBib, tabLabels, tabSnippets].forEach(t => t?.classList.remove('active'));
+      [paneBib, paneLabels, paneSnippets].forEach(p => { if (p) p.style.display = 'none'; });
+      if (which === 'bib') {
+        tabBib?.classList.add('active');
+        if (paneBib) paneBib.style.display = 'flex';
+        this.renderProjectBibList();
+      } else if (which === 'labels') {
+        tabLabels?.classList.add('active');
+        if (paneLabels) paneLabels.style.display = 'flex';
+        this.renderProjectLabelsList();
+      } else {
+        tabSnippets?.classList.add('active');
+        if (paneSnippets) paneSnippets.style.display = 'flex';
+        this.renderAcademicSnippets();
+      }
+    };
+
+    document.getElementById('closeAcademicModalBtn')?.addEventListener('click', () => {
+      modal?.classList.remove('open');
+      this.activateEditorNavTab();
+    });
+    tabBib?.addEventListener('click', () => switchAcadTab('bib'));
+    tabLabels?.addEventListener('click', () => switchAcadTab('labels'));
+    tabSnippets?.addEventListener('click', () => switchAcadTab('snippets'));
+
+    document.getElementById('acadToggleManualBtn')?.addEventListener('click', () => {
+      const form = document.getElementById('acadManualForm');
+      if (form) form.style.display = form.style.display === 'none' ? 'block' : 'none';
+    });
+
+    const runSearch = async () => {
+      const q = document.getElementById('acadSearchInput')?.value.trim() || '';
+      const resultsBox = document.getElementById('acadSearchResults');
+      if (!q || !resultsBox) return;
+      resultsBox.style.display = 'block';
+      resultsBox.innerHTML = '<div class="modal-subtitle-muted">Searching DOI / arXiv / CrossRef...</div>';
+
+      try {
+        const res = await searchAcademicLiterature(q);
+        if (!res.success || !res.results?.length) {
+          resultsBox.innerHTML = `<div class="modal-subtitle-muted" style="color:var(--danger);">${this.escapeHtml(res.message || 'No matching citations found.')}</div>`;
+          return;
+        }
+        resultsBox.innerHTML = '';
+        res.results.forEach(item => {
+          const card = document.createElement('div');
+          card.className = 'acad-item-card';
+          card.style.marginBottom = '6px';
+          card.innerHTML = `
+            <div class="surface-box-row" style="margin-bottom:0;">
+              <strong style="font-size:12px; color:var(--text-main);">${this.escapeHtml(item.title)}</strong>
+              <span class="status-pill-green">${this.escapeHtml(res.source || 'Lookup')}</span>
+            </div>
+            <div class="modal-subtitle-muted">${this.escapeHtml(item.author)} (${this.escapeHtml(item.year)}) · ${this.escapeHtml(item.venue)}</div>
+            <div class="inline-input-row" style="margin-top:4px;">
+              <button type="button" class="btn-accept-diff add-bib-btn" style="height:24px; font-size:11px; padding:0 10px;">+ Add to .bib</button>
+              <button type="button" class="btn-secondary add-cite-btn" style="height:24px; font-size:11px; padding:0 10px;">Add &amp; Insert \\cite{${this.escapeHtml(item.key)}}</button>
+              <button type="button" class="btn-cancel copy-bib-btn" style="height:24px; font-size:11px; padding:0 10px;">Copy BibTeX</button>
+            </div>
+          `;
+          card.querySelector('.add-bib-btn')?.addEventListener('click', () => {
+            this.appendBibtexEntry(item.key, item.bibtex);
+          });
+          card.querySelector('.add-cite-btn')?.addEventListener('click', () => {
+            this.appendBibtexEntry(item.key, item.bibtex);
+            this.editor?.insertSnippet(`\\cite{${item.key}}`);
+            modal?.classList.remove('open');
+            this.activateEditorNavTab();
+            this.showToast(`Added & inserted \\cite{${item.key}}`, 'success');
+          });
+          card.querySelector('.copy-bib-btn')?.addEventListener('click', () => {
+            navigator.clipboard.writeText(item.bibtex).then(() => this.showToast('BibTeX copied'));
+          });
+          resultsBox.appendChild(card);
+        });
+      } catch (err) {
+        resultsBox.innerHTML = `<div class="modal-subtitle-muted" style="color:var(--danger);">${this.escapeHtml(err.message)}</div>`;
+      }
+    };
+
+    document.getElementById('acadSearchBtn')?.addEventListener('click', runSearch);
+    document.getElementById('acadSearchInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runSearch();
+      }
+    });
+
+    document.getElementById('acadManualForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const bibtex = buildManualBibtex({
+        type: document.getElementById('manualBibType')?.value,
+        key: document.getElementById('manualBibKey')?.value.trim(),
+        author: document.getElementById('manualBibAuthor')?.value.trim(),
+        title: document.getElementById('manualBibTitle')?.value.trim(),
+        venue: document.getElementById('manualBibVenue')?.value.trim(),
+        year: document.getElementById('manualBibYear')?.value.trim(),
+        pages: document.getElementById('manualBibPages')?.value.trim()
+      });
+      const key = document.getElementById('manualBibKey')?.value.trim();
+      this.appendBibtexEntry(key, bibtex);
+      document.getElementById('acadManualForm')?.reset();
+      const form = document.getElementById('acadManualForm');
+      if (form) form.style.display = 'none';
+    });
+
+    document.getElementById('acadProjectBibFilter')?.addEventListener('input', () => this.renderProjectBibList());
+    document.getElementById('acadLabelFilter')?.addEventListener('input', () => this.renderProjectLabelsList());
+    document.getElementById('acadLabelsPrefixSelect')?.addEventListener('change', () => this.renderProjectLabelsList());
+    document.getElementById('acadSnippetCatSelect')?.addEventListener('change', () => this.renderAcademicSnippets());
+  }
+
+  appendBibtexEntry(key, bibtexText) {
+    const files = this.fileManager.getFiles();
+    const targetBib = Object.keys(files).find(f => f.endsWith('.bib')) || 'references.bib';
+    if (!(targetBib in files)) {
+      this.fileManager.addFile(targetBib, '% BibTeX Bibliography\n\n' + bibtexText + '\n');
+    } else {
+      const existing = files[targetBib] || '';
+      if (key && existing.includes(`{${key},`)) {
+        this.showToast(`Citation key "${key}" already exists in ${targetBib}`, 'info');
+        return;
+      }
+      const updated = (existing.trimEnd() + '\n\n' + bibtexText.trim() + '\n').trimStart();
+      this.fileManager.setFileContent(targetBib, updated);
+      if (this.fileManager.activeFile === targetBib && this.editor) {
+        this.editor.openFile(targetBib, updated);
+      }
+    }
+    this.updateWordCount();
+    this.renderProjectBibList();
+    this.showToast(`Saved @${key} to ${targetBib}`, 'success');
+  }
+
+  openAcademicResourcesModal() {
+    const modal = document.getElementById('academicResourcesModal');
+    if (!modal) return;
+    modal.classList.add('open');
+    this.renderProjectBibList();
+    this.renderProjectLabelsList();
+    this.renderAcademicSnippets();
+  }
+
+  renderProjectBibList() {
+    const listEl = document.getElementById('acadProjectBibList');
+    const countEl = document.getElementById('acadBibCount');
+    const q = (document.getElementById('acadProjectBibFilter')?.value || '').trim().toLowerCase();
+    if (!listEl) return;
+
+    const entries = this.fileManager.getBibEntries();
+    if (countEl) countEl.textContent = String(entries.length);
+
+    const filtered = entries.filter(e =>
+      !q || e.key.toLowerCase().includes(q) || e.title.toLowerCase().includes(q) || e.author.toLowerCase().includes(q)
+    );
+
+    listEl.innerHTML = '';
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="modal-subtitle-muted">No matching bibliography entries found in project .bib files.</div>';
+      return;
+    }
+
+    filtered.forEach(entry => {
+      const card = document.createElement('div');
+      card.className = 'acad-item-card';
+      card.innerHTML = `
+        <div class="surface-box-row" style="margin-bottom:0;">
+          <div>
+            <code style="font-weight:700; color:var(--primary);">@${this.escapeHtml(entry.key)}</code>
+            <span class="template-badge">${this.escapeHtml(entry.type)}</span>
+          </div>
+          <div class="inline-input-row">
+            <button type="button" class="btn-accept-diff insert-cite-btn" style="height:24px; font-size:11px; padding:0 10px;">Insert \\cite{}</button>
+            <button type="button" class="btn-cancel del-bib-btn" style="height:24px; font-size:11px; padding:0 8px; color:var(--danger);">Remove</button>
+          </div>
+        </div>
+        <div style="font-size:12px; font-weight:600; color:var(--text-main);">${this.escapeHtml(entry.title)}</div>
+        <div class="modal-subtitle-muted">${this.escapeHtml(entry.author)} ${entry.year ? `(${this.escapeHtml(entry.year)})` : ''} ${entry.journal ? `· ${this.escapeHtml(entry.journal)}` : ''}</div>
+      `;
+      card.querySelector('.insert-cite-btn')?.addEventListener('click', () => {
+        this.editor?.insertSnippet(`\\cite{${entry.key}}`);
+        document.getElementById('academicResourcesModal')?.classList.remove('open');
+        this.activateEditorNavTab();
+        this.showToast(`Inserted \\cite{${entry.key}}`);
+      });
+      card.querySelector('.del-bib-btn')?.addEventListener('click', () => {
+        const files = this.fileManager.getFiles();
+        for (const bibFile of Object.keys(files).filter(f => f.endsWith('.bib'))) {
+          const updated = removeBibEntryByKey(files[bibFile], entry.key);
+          this.fileManager.setFileContent(bibFile, updated);
+          if (this.fileManager.activeFile === bibFile && this.editor) {
+            this.editor.openFile(bibFile, updated);
+          }
+        }
+        this.updateWordCount();
+        this.renderProjectBibList();
+        this.showToast(`Removed ${entry.key}`);
+      });
+      listEl.appendChild(card);
+    });
+  }
+
+  renderProjectLabelsList() {
+    const listEl = document.getElementById('acadLabelsList');
+    if (!listEl) return;
+    const query = (document.getElementById('acadLabelFilter')?.value || '').trim().toLowerCase();
+    const prefix = document.getElementById('acadLabelsPrefixSelect')?.value || 'all';
+
+    const files = this.fileManager.getFiles();
+    const items = [];
+    for (const [file, content] of Object.entries(files)) {
+      if (!file.endsWith('.tex') || typeof content !== 'string') continue;
+      const lines = content.split('\n');
+      lines.forEach((lineText, idx) => {
+        for (const m of lineText.matchAll(/\\label\{([^}]+)\}/g)) {
+          items.push({ label: m[1].trim(), file, line: idx + 1 });
+        }
+      });
+    }
+
+    const filtered = items.filter(it => {
+      const matchQuery = !query || it.label.toLowerCase().includes(query) || it.file.toLowerCase().includes(query);
+      const matchPrefix = prefix === 'all' || it.label.startsWith(prefix);
+      return matchQuery && matchPrefix;
+    });
+
+    listEl.innerHTML = '';
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="modal-subtitle-muted">No matching \\label{...} anchors found in this project.</div>';
+      return;
+    }
+
+    filtered.forEach(it => {
+      const isEq = it.label.startsWith('eq:');
+      const card = document.createElement('div');
+      card.className = 'acad-item-card';
+      card.innerHTML = `
+        <div class="surface-box-row" style="margin-bottom:0;">
+          <div>
+            <code style="font-weight:700; color:var(--accent);">${this.escapeHtml(it.label)}</code>
+            <span class="modal-subtitle-muted" style="margin-left:8px;">${this.escapeHtml(it.file)}:${it.line}</span>
+          </div>
+          <div class="inline-input-row">
+            <button type="button" class="btn-accept-diff ins-ref-btn" style="height:24px; font-size:11px; padding:0 10px;">Insert ${isEq ? '\\eqref' : '\\ref'}</button>
+            <button type="button" class="btn-secondary jump-lbl-btn" style="height:24px; font-size:11px; padding:0 10px;">Jump</button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.ins-ref-btn')?.addEventListener('click', () => {
+        const cmd = isEq ? `\\eqref{${it.label}}` : `\\ref{${it.label}}`;
+        this.editor?.insertSnippet(cmd);
+        document.getElementById('academicResourcesModal')?.classList.remove('open');
+        this.activateEditorNavTab();
+        this.showToast(`Inserted ${cmd}`);
+      });
+      card.querySelector('.jump-lbl-btn')?.addEventListener('click', () => {
+        document.getElementById('academicResourcesModal')?.classList.remove('open');
+        this.activateEditorNavTab();
+        this.fileManager.setActiveFile(it.file);
+        setTimeout(() => this.editor?.jumpToLine(it.line), 60);
+      });
+      listEl.appendChild(card);
+    });
+  }
+
+  renderAcademicSnippets() {
+    const gridEl = document.getElementById('acadSnippetsGrid');
+    if (!gridEl) return;
+    const cat = document.getElementById('acadSnippetCatSelect')?.value || 'all';
+    const items = ACADEMIC_SNIPPETS.filter(s => cat === 'all' || s.category === cat);
+
+    gridEl.innerHTML = '';
+    items.forEach(snip => {
+      const card = document.createElement('div');
+      card.className = 'acad-item-card';
+      card.innerHTML = `
+        <div class="surface-box-row" style="margin-bottom:0;">
+          <div>
+            <strong style="font-size:12.5px; color:var(--text-main);">${this.escapeHtml(snip.title)}</strong>
+            <span class="template-badge">${this.escapeHtml(snip.category)}</span>
+          </div>
+          <button type="button" class="btn-accept-diff ins-snip-btn" style="height:26px; font-size:11.5px; padding:0 12px;">Insert at Cursor</button>
+        </div>
+        <div class="modal-subtitle-muted">${this.escapeHtml(snip.description)}</div>
+        <pre class="acad-snippet-pre">${this.escapeHtml(snip.code)}</pre>
+      `;
+      card.querySelector('.ins-snip-btn')?.addEventListener('click', () => {
+        this.editor?.insertSnippet(snip.code + '\n');
+        document.getElementById('academicResourcesModal')?.classList.remove('open');
+        this.activateEditorNavTab();
+        this.showToast(`Inserted ${snip.title}`);
+      });
+      gridEl.appendChild(card);
+    });
   }
 
   escapeHtml(str) {

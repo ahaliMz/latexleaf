@@ -8,6 +8,8 @@ import {
   loginUser,
   getUserByToken,
   logoutToken,
+  updateUserProfile,
+  changeUserPassword,
   listProjects,
   getProject,
   saveProject,
@@ -16,6 +18,7 @@ import {
 } from './server/store.js';
 import { detectEngine, runTexCompile } from './server/tex_runner.js';
 import { runAiCompose } from './server/ai_service.js';
+import { fetchCitationByQuery } from './server/academic_service.js';
 
 const PORT = process.env.PORT || 3000;
 const ROOT_DIR = process.cwd();
@@ -152,6 +155,25 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && pathname === '/api/auth/logout') {
         logoutToken(getAuthToken(req));
         return sendJson(res, 200, { success: true });
+      }
+
+      if (req.method === 'PUT' && pathname === '/api/auth/profile') {
+        const body = await readJsonBody(req);
+        const result = updateUserProfile(getAuthToken(req), body);
+        return sendJson(res, result.success ? 200 : 400, result);
+      }
+
+      if (req.method === 'PUT' && pathname === '/api/auth/password') {
+        const body = await readJsonBody(req);
+        const result = changeUserPassword(getAuthToken(req), body);
+        return sendJson(res, result.success ? 200 : 400, result);
+      }
+
+      // Academic DOI / arXiv / CrossRef Search
+      if (req.method === 'GET' && pathname === '/api/academic/search') {
+        const q = parsedUrl.searchParams.get('q') || '';
+        const result = await fetchCitationByQuery(q);
+        return sendJson(res, result.success ? 200 : 400, result);
       }
 
       // Real-Time SSE Collaboration Stream

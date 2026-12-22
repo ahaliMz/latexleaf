@@ -92,6 +92,7 @@ export function registerUser({ name, email, password }) {
     avatar: 'assets/avatar.jpg',
     isStudent,
     institution: isStudent ? `${inst} Academic` : 'Independent Researcher',
+    department: '',
     tier: isStudent ? 'Academic Unlimited (.edu)' : 'Standard Account',
     passwordHash: hashPassword(cleanPass),
     createdAt: Date.now()
@@ -146,6 +147,68 @@ export function logoutToken(token) {
     delete sessions[token];
     writeJsonAtomic(SESSIONS_FILE, sessions);
   }
+}
+
+export function updateUserProfile(token, { name, email, institution, department, avatar }) {
+  if (!token) return { success: false, message: 'Authentication required.' };
+  const sessions = readJson(SESSIONS_FILE, {});
+  const session = sessions[token];
+  if (!session) return { success: false, message: 'Session expired. Please sign in again.' };
+
+  const users = readJson(USERS_FILE, []);
+  const user = users.find(u => u.id === session.userId);
+  if (!user) return { success: false, message: 'User account not found.' };
+
+  if (typeof email === 'string' && email.trim()) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) return { success: false, message: 'Valid email address is required.' };
+    if (cleanEmail !== user.email && users.some(u => u.email === cleanEmail && u.id !== user.id)) {
+      return { success: false, message: 'Another account already uses that email.' };
+    }
+    user.email = cleanEmail;
+    user.isStudent = isStudentEmail(cleanEmail);
+    user.tier = user.isStudent ? 'Academic Unlimited (.edu)' : 'Standard Account';
+  }
+
+  if (typeof name === 'string' && name.trim()) {
+    user.name = name.trim();
+  }
+  if (typeof institution === 'string') {
+    user.institution = institution.trim() || (user.isStudent ? 'Academic Institution' : 'Independent Researcher');
+  }
+  if (typeof department === 'string') {
+    user.department = department.trim();
+  }
+  if (typeof avatar === 'string' && avatar.trim()) {
+    user.avatar = avatar.trim();
+  }
+  user.updatedAt = Date.now();
+
+  writeJsonAtomic(USERS_FILE, users);
+  return { success: true, user: sanitizeUser(user) };
+}
+
+export function changeUserPassword(token, { currentPassword, newPassword }) {
+  if (!token) return { success: false, message: 'Authentication required.' };
+  const sessions = readJson(SESSIONS_FILE, {});
+  const session = sessions[token];
+  if (!session) return { success: false, message: 'Session expired. Please sign in again.' };
+
+  const users = readJson(USERS_FILE, []);
+  const user = users.find(u => u.id === session.userId);
+  if (!user) return { success: false, message: 'User account not found.' };
+
+  if (!verifyPassword(currentPassword, user.passwordHash)) {
+    return { success: false, message: 'Current password is incorrect.' };
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    return { success: false, message: 'New password must be at least 6 characters.' };
+  }
+
+  user.passwordHash = hashPassword(newPassword);
+  user.updatedAt = Date.now();
+  writeJsonAtomic(USERS_FILE, users);
+  return { success: true, message: 'Password updated successfully.' };
 }
 
 // --- PROJECTS ---

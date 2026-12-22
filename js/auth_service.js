@@ -185,4 +185,50 @@ export class AuthService {
     this.persistCache();
     this.notify();
   }
+
+  async updateProfile({ name, email, institution, department, avatar }) {
+    if (!this.token) {
+      return { success: false, message: 'Please sign in first to save profile changes.' };
+    }
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.token}`
+        },
+        body: JSON.stringify({ name, email, institution, department, avatar })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, message: data.message || 'Profile update failed.' };
+      }
+      this.currentUser = data.user;
+      this.persistCache();
+      this.notify();
+      return { success: true, user: this.currentUser };
+    } catch {
+      return { success: false, message: 'Unable to reach server for profile update.' };
+    }
+  }
+
+  async changePassword({ currentPassword, newPassword }) {
+    if (!this.token) {
+      return { success: false, message: 'Please sign in first.' };
+    }
+    try {
+      const res = await fetch('/api/auth/password', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.token}`
+        },
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      const data = await res.json();
+      return { success: Boolean(res.ok && data.success), message: data.message || 'Password update failed.' };
+    } catch {
+      return { success: false, message: 'Unable to reach server for password update.' };
+    }
+  }
 }

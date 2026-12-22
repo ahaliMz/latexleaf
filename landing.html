@@ -565,10 +565,10 @@
       <li><a href="index.html">Studio Direct</a></li>
     </ul>
 
-    <div class="landing-nav-actions">
+    <div class="landing-nav-actions" id="landingNavActions">
       <button class="btn-landing-ghost" id="navLoginBtn">Log In</button>
       <button class="btn-landing-primary" id="navSignupBtn">Sign Up Free</button>
-      <a href="index.html" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio 🚀</a>
+      <a href="index.html" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio</a>
     </div>
   </nav>
 
@@ -836,6 +836,38 @@
       studentBadge.classList.toggle('active', isEdu);
     });
 
+    // Render live session status in landing navbar
+    const renderLandingSession = (user) => {
+      const actionsEl = document.getElementById('landingNavActions');
+      if (!actionsEl) return;
+      if (user) {
+        actionsEl.innerHTML = `
+          <span style="font-size:13px; color:#cbd5e1; font-weight:600; padding:6px 12px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); border-radius:8px;">
+            ${user.isStudent ? '🎓 ' : ''}${user.name} · ${user.tier || 'Account'}
+          </span>
+          <a href="index.html" class="btn-landing-primary">Open Studio</a>
+          <button class="btn-landing-ghost" id="navLogoutBtn">Sign Out</button>
+        `;
+        document.getElementById('navLogoutBtn')?.addEventListener('click', async () => {
+          await auth.logout();
+          window.location.reload();
+        });
+      }
+    };
+
+    auth.readyPromise.then(() => renderLandingSession(auth.currentUser));
+
+    const showInlineError = (formEl, msg) => {
+      let errBox = formEl.querySelector('.auth-inline-error');
+      if (!errBox) {
+        errBox = document.createElement('div');
+        errBox.className = 'auth-inline-error';
+        errBox.style.cssText = 'margin-top:10px; padding:8px 10px; border-radius:6px; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#fca5a5; font-size:12.5px;';
+        formEl.appendChild(errBox);
+      }
+      errBox.textContent = msg;
+    };
+
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('loginEmail').value;
@@ -844,7 +876,7 @@
       if (res.success) {
         window.location.href = 'index.html';
       } else {
-        alert(res.message);
+        showInlineError(loginForm, res.message);
       }
     });
 
@@ -857,7 +889,7 @@
       if (res.success) {
         window.location.href = 'index.html';
       } else {
-        alert(res.message);
+        showInlineError(signupForm, res.message);
       }
     });
   </script>
