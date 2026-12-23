@@ -5102,3 +5102,53 @@ button, input, select, textarea {
   overflow: auto;
   white-space: pre-wrap;
 }
+
+/* ==========================================================================
+   ICONSAX ICON NORMALIZATION & ALIGNMENT
+   ========================================================================== */
+.iconsax {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.ol-logo-icon .iconsax { font-size: 14px; }
+.ol-menu-btn .iconsax,
+.ol-projects-btn .iconsax,
+.ol-btn-ghost .iconsax,
+.ol-logs-toggle-btn .iconsax,
+.ol-nav-link .iconsax { font-size: 14px; }
+
+.ol-btn-icon .iconsax { font-size: 16px; }
+.layout-icon-btn .iconsax { font-size: 14px; }
+.tree-action-btn .iconsax { font-size: 14px; }
+.ol-tb-btn .iconsax { font-size: 13.5px; }
+.pdf-tool-btn .iconsax { font-size: 14px; }
+.menu-dl-icon .iconsax { font-size: 20px; color: var(--primary); }
+.ai-card-icon .iconsax { font-size: 18px; }
+.modal-title .iconsax { font-size: 17px; color: var(--primary); }
+.icon-btn .iconsax { font-size: 14px; }
+.toast-icon .iconsax { font-size: 15px; }
+.context-item .iconsax { font-size: 14px; opacity: 0.85; }
+.context-item:hover .iconsax { opacity: 1; }
+
+.isax-file-tex { color: #0969da; font-size: 14px; }
+.isax-file-bib { color: #8250df; font-size: 14px; }
+.isax-file-code { color: #64748b; font-size: 14px; }
+.isax-file-img { color: #d97706; font-size: 14px; }
+.isax-file-generic { color: #64748b; font-size: 14px; }
+
+[data-theme="dark"] .isax-file-tex { color: #38bdf8; }
+[data-theme="dark"] .isax-file-bib { color: #c084fc; }
+
+.ol-recompile-split.compiling #recompileIcon .iconsax {
+  animation: flutterSpin 0.75s linear infinite !important;
+}
+
+.iconsax.spinning {
+  animation: flutterSpin 0.75s linear infinite;
+}

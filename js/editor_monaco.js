@@ -9,8 +9,8 @@ export class MonacoEditorManager {
     this.models = new Map(); // path -> ITextModel
     this.decorations = [];
     this.options = options;
-    this.onForwardJump = options.onForwardJump || (() => {});
-    this.onChange = options.onChange || (() => {});
+    this.onForwardJump = options.onForwardJump || (() => { });
+    this.onChange = options.onChange || (() => { });
   }
 
   init() {
@@ -593,7 +593,7 @@ export class MonacoEditorManager {
 
       // Check if line opens an environment or increases indent
       if ((/^\\begin\{/.test(trimmed) && !/\\end\{/.test(trimmed)) ||
-          /^\\toprule/.test(trimmed) || /^\\midrule/.test(trimmed)) {
+        /^\\toprule/.test(trimmed) || /^\\midrule/.test(trimmed)) {
         indentLevel++;
       }
     }

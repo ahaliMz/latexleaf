@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Stylesheets -->
+  <link rel="stylesheet" href="https://iconsax.gitlab.io/i/icons.css" />
   <link rel="stylesheet" href="css/studio.css" />
 
   <!-- PDF.js Engine -->
@@ -29,22 +30,19 @@
   <header class="topbar overleaf-topbar">
     <div class="topbar-left">
       <button class="ol-menu-btn" id="projectMenuBtn" title="Project Menu: Download, Submit & Settings">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        <i class="iconsax" icon-name="hamburger-menu" aria-hidden="true"></i>
         <span>Menu</span>
       </button>
 
       <button class="brand-logo" id="logoBtn" title="Latexleaf Studio">
         <span class="ol-logo-icon" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path>
-            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
-          </svg>
+          <i class="iconsax" icon-name="book-open" aria-hidden="true"></i>
         </span>
         <span class="ol-brand-wordmark">Latexleaf</span>
       </button>
 
       <button class="ol-btn-ghost ol-projects-btn" id="projectsBtn" title="Switch, Create or Manage Projects">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+        <i class="iconsax" icon-name="folder-2" aria-hidden="true"></i>
         <span>Projects</span>
       </button>
 
@@ -53,7 +51,7 @@
       </div>
 
       <span class="ol-save-status" id="saveStatusPill" title="Saved to workspace server">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+        <i class="iconsax" icon-name="cloud-tick" aria-hidden="true"></i>
         <span id="saveStatusText">Saved</span>
       </span>
     </div>
@@ -66,7 +64,7 @@
       <button class="ol-nav-tab" id="navTabHistory" data-tab="history">History</button>
       <button class="ol-nav-tab" id="navTabReview" data-tab="review">Review</button>
       <a href="landing.html" class="ol-nav-tab ol-nav-link" title="Services & Student .edu Free Tier">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+        <i class="iconsax" icon-name="teacher" aria-hidden="true"></i>
         <span>.edu Tier</span>
       </a>
     </nav>
@@ -75,22 +73,22 @@
     <div class="topbar-right">
       <div class="layout-icons-cluster" title="Switch layout">
         <button class="layout-icon-btn" data-layout="editor" title="Editor Only">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+          <i class="iconsax" icon-name="sidebar-left" aria-hidden="true"></i>
         </button>
         <button class="layout-icon-btn active" data-layout="split" title="Split Screen">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+          <i class="iconsax" icon-name="columns" aria-hidden="true"></i>
         </button>
         <button class="layout-icon-btn" data-layout="pdf" title="PDF Only">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+          <i class="iconsax" icon-name="sidebar-right" aria-hidden="true"></i>
         </button>
       </div>
 
       <button class="ol-btn-icon" id="templatesBtn" title="Academic Templates Library">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        <i class="iconsax" icon-name="book-open" aria-hidden="true"></i>
       </button>
 
       <button class="ol-btn-icon" id="themeToggleBtn" title="Toggle Dark / Light Theme (Ctrl+D)">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        <i class="iconsax" icon-name="moon" aria-hidden="true"></i>
       </button>
 
       <!-- Live Connected Collaborators Presence (populated via SSE) -->
@@ -99,23 +97,23 @@
       <!-- Master Recompile Split Button -->
       <div class="ol-recompile-split" id="recompileBtnWrap">
         <button class="ol-recompile-main" id="recompileBtn" title="Recompile LaTeX Document (Ctrl+Enter)">
-          <span id="recompileIcon" class="ol-recompile-icon">▶</span>
+          <span id="recompileIcon" class="ol-recompile-icon"><i class="iconsax" icon-name="play" aria-hidden="true"></i></span>
           <span id="recompileLabel">Recompile</span>
           <span class="compile-badge" id="compileTimeBadge" style="display:none;">0.00s</span>
         </button>
-        <button class="ol-recompile-caret" id="recompileCaret" title="Compiler Options">▾</button>
+        <button class="ol-recompile-caret" id="recompileCaret" title="Compiler Options"><i class="iconsax" icon-name="chevron-down" aria-hidden="true" style="font-size:11px;"></i></button>
       </div>
 
       <!-- Logs Drawer Toggle Button -->
       <button class="ol-logs-toggle-btn" id="toggleLogsBtn" title="View Compilation Logs & Diagnostics">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        <i class="iconsax" icon-name="document-text-1" aria-hidden="true"></i>
         <span>Logs</span>
         <span class="ol-logs-badge-pill" id="topLogsBadge" style="display:none;">0</span>
       </button>
 
       <!-- Share Button -->
       <button class="ol-btn-ghost" id="shareBtn" title="Share project & manage collaborators">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
+        <i class="iconsax" icon-name="user-1-add" aria-hidden="true"></i>
         <span>Share</span>
       </button>
 
@@ -133,11 +131,11 @@
     <section class="pane-files overleaf-pane-files" id="paneFiles">
       <div class="sidebar-tab-switcher">
         <button class="sidebar-tab-btn active" id="sidebarTabFiles" title="Files & Assets">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+          <i class="iconsax" icon-name="folder-2" aria-hidden="true"></i>
           <span>Files</span>
         </button>
         <button class="sidebar-tab-btn" id="sidebarTabOutline" title="Document Outline / Structure">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+          <i class="iconsax" icon-name="rows-1" aria-hidden="true"></i>
           <span>Outline</span>
         </button>
       </div>
@@ -145,28 +143,28 @@
       <div class="sidebar-view-pane" id="sidebarFilesView">
         <div class="tree-top-controls">
           <div class="tree-project-title" title="Active Project">
-            <svg class="project-folder-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <i class="iconsax project-folder-icon" icon-name="folder-1" aria-hidden="true"></i>
             <span class="project-name-text" id="sidebarProjectName">Project</span>
           </div>
           <div class="tree-top-actions">
             <button class="tree-action-btn" id="newFileBtn" title="New LaTeX File">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+              <i class="iconsax" icon-name="note-add" aria-hidden="true"></i>
             </button>
             <button class="tree-action-btn" id="newFolderBtn" title="New Folder">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
+              <i class="iconsax" icon-name="folder-add" aria-hidden="true"></i>
             </button>
             <button class="tree-action-btn" id="uploadBtn" title="Upload File from Disk">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              <i class="iconsax" icon-name="upload-1" aria-hidden="true"></i>
             </button>
             <button class="tree-action-btn" id="collapseTreeBtn" title="Collapse Sidebar">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+              <i class="iconsax" icon-name="sidebar-left" aria-hidden="true"></i>
             </button>
             <input type="file" id="fileUploadInput" multiple style="display:none;" />
           </div>
         </div>
 
         <div class="tree-search-bar">
-          <svg class="search-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <i class="iconsax search-icon" icon-name="search-normal-2" aria-hidden="true"></i>
           <input type="text" id="filterFilesInput" placeholder="Filter files..." autocomplete="off" />
         </div>
 
@@ -177,7 +175,7 @@
         <div class="tree-top-controls">
           <span class="outline-pane-title">DOCUMENT OUTLINE</span>
           <button class="tree-action-btn" id="refreshOutlineBtn" title="Refresh outline">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+            <i class="iconsax" icon-name="refresh" aria-hidden="true"></i>
           </button>
         </div>
         <div class="outline-list-container" id="outlineList"></div>
@@ -194,10 +192,10 @@
 
       <div class="overleaf-toolbar" id="editorQuickBar">
         <div class="ol-tb-group">
-          <button class="ol-tb-btn" data-qb="bold" title="Bold: \textbf{...}"><strong>B</strong></button>
-          <button class="ol-tb-btn" data-qb="italic" title="Italic: \textit{...}"><em>I</em></button>
-          <button class="ol-tb-btn" data-qb="underline" title="Underline: \underline{...}"><u>U</u></button>
-          <button class="ol-tb-btn" data-qb="code" title="Typewriter: \texttt{...}"><code>&lt;/&gt;</code></button>
+          <button class="ol-tb-btn" data-qb="bold" title="Bold: \textbf{...}"><i class="iconsax" icon-name="bold" aria-hidden="true"></i></button>
+          <button class="ol-tb-btn" data-qb="italic" title="Italic: \textit{...}"><i class="iconsax" icon-name="italic" aria-hidden="true"></i></button>
+          <button class="ol-tb-btn" data-qb="underline" title="Underline: \underline{...}"><i class="iconsax" icon-name="underline" aria-hidden="true"></i></button>
+          <button class="ol-tb-btn" data-qb="code" title="Typewriter: \texttt{...}"><i class="iconsax" icon-name="code-1" aria-hidden="true"></i></button>
         </div>
 
         <div class="topbar-divider ol-tb-sep"></div>
@@ -206,7 +204,7 @@
           <button class="ol-tb-btn" data-qb="math" title="Inline Math: $...$">$</button>
           <button class="ol-tb-btn" data-qb="equation" title="Equation Environment: \begin{equation}">$$</button>
           <button class="ol-tb-btn" id="symbolsToggleBtn" title="Greek & Math Symbols Palette">
-            <strong>Σ</strong> <span class="ol-tb-sub">Symbols ▾</span>
+            <i class="iconsax" icon-name="math-1" aria-hidden="true"></i> <span class="ol-tb-sub">Symbols</span>
           </button>
         </div>
 
@@ -214,25 +212,25 @@
 
         <div class="ol-tb-group">
           <select class="ol-tb-dropdown" id="sectionDropdown" title="Insert Section">
-            <option value="">\section{} ▾</option>
+            <option value="">\section{}</option>
             <option value="section">\section{...}</option>
             <option value="subsection">\subsection{...}</option>
             <option value="subsubsection">\subsubsection{...}</option>
             <option value="paragraph">\paragraph{...}</option>
           </select>
-          <button class="ol-tb-btn" data-qb="cite" title="Insert Citation: \cite{...}">\cite</button>
-          <button class="ol-tb-btn" data-qb="ref" title="Insert Cross-Reference: \ref{...}">\ref</button>
-          <button class="ol-tb-btn" data-qb="figure" title="Insert Figure Environment">\figure</button>
-          <button class="ol-tb-btn" data-qb="table" title="Insert Table Environment">\table</button>
+          <button class="ol-tb-btn" data-qb="cite" title="Insert Citation: \cite{...}"><i class="iconsax" icon-name="book-with-bookmark" aria-hidden="true"></i><span>\cite</span></button>
+          <button class="ol-tb-btn" data-qb="ref" title="Insert Cross-Reference: \ref{...}"><i class="iconsax" icon-name="link-1" aria-hidden="true"></i><span>\ref</span></button>
+          <button class="ol-tb-btn" data-qb="figure" title="Insert Figure Environment"><i class="iconsax" icon-name="picture" aria-hidden="true"></i><span>\figure</span></button>
+          <button class="ol-tb-btn" data-qb="table" title="Insert Table Environment"><i class="iconsax" icon-name="grid-table" aria-hidden="true"></i><span>\table</span></button>
         </div>
 
         <div class="ol-tb-group ol-tb-right">
           <button class="ol-tb-btn" id="formatCodeBtn" title="Format LaTeX Code (Shift+Alt+F)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+            <i class="iconsax" icon-name="code-2" aria-hidden="true"></i>
             <span>Format</span>
           </button>
           <button class="ol-tb-btn ol-tb-ai-btn" id="visibleAiBtn" title="AI Compositor & Humanizer">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg>
+            <i class="iconsax" icon-name="magic-star" aria-hidden="true"></i>
             <span>AI Compositor</span>
           </button>
         </div>
@@ -247,49 +245,49 @@
     <section class="pane-pdf" id="panePdf">
       <div class="pdf-toolbar" id="pdfToolbar">
         <div class="pdf-toolbar-group">
-          <button class="pdf-tool-btn" id="prevPageBtn" title="Previous Page">&lt;</button>
+          <button class="pdf-tool-btn" id="prevPageBtn" title="Previous Page"><i class="iconsax" icon-name="chevron-left" aria-hidden="true"></i></button>
           <div class="pdf-page-indicator">
             <input type="number" class="pdf-page-input" id="pdfPageInput" value="1" min="1" max="1" aria-label="Current page" />
             <span id="pdfPageTotal" class="pdf-page-total">/ 1</span>
           </div>
-          <button class="pdf-tool-btn" id="nextPageBtn" title="Next Page">&gt;</button>
+          <button class="pdf-tool-btn" id="nextPageBtn" title="Next Page"><i class="iconsax" icon-name="chevron-right" aria-hidden="true"></i></button>
 
           <div class="topbar-divider ol-tb-sep"></div>
 
-          <button class="pdf-tool-btn" id="zoomOutBtn" title="Zoom Out">−</button>
+          <button class="pdf-tool-btn" id="zoomOutBtn" title="Zoom Out"><i class="iconsax" icon-name="search-zoom-out-1" aria-hidden="true"></i></button>
           <span id="zoomLevelDisplay" class="pdf-zoom-display" title="Click to reset zoom to 100%">125%</span>
-          <button class="pdf-tool-btn" id="zoomInBtn" title="Zoom In">+</button>
+          <button class="pdf-tool-btn" id="zoomInBtn" title="Zoom In"><i class="iconsax" icon-name="search-zoom-in" aria-hidden="true"></i></button>
 
           <button class="pdf-tool-btn" id="fitWidthBtn" title="Fit to width">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg>
+            <i class="iconsax" icon-name="maximize-2" aria-hidden="true"></i>
           </button>
         </div>
 
         <div class="pdf-toolbar-group">
           <button class="pdf-tool-btn" id="searchPdfBtn" title="Find in PDF">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <i class="iconsax" icon-name="search-normal-2" aria-hidden="true"></i>
           </button>
           <button class="pdf-tool-btn direct-sync-btn active" id="directSyncBtn" title="SyncTeX Jump: Editor line to PDF (Ctrl+J)">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>
+            <i class="iconsax" icon-name="convert" aria-hidden="true"></i>
             <span>SyncTeX</span>
           </button>
           <button class="pdf-tool-btn" id="printPdfBtn" title="Print PDF">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+            <i class="iconsax" icon-name="printer" aria-hidden="true"></i>
           </button>
           <button class="pdf-tool-btn" id="downloadPdfBtn" title="Download PDF Document">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <i class="iconsax" icon-name="document-download" aria-hidden="true"></i>
           </button>
           <button class="pdf-tool-btn" id="pdfFullscreenBtn" title="Fullscreen PDF Preview">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+            <i class="iconsax" icon-name="maximize-3" aria-hidden="true"></i>
           </button>
         </div>
       </div>
 
       <div class="pdf-search-bar" id="pdfSearchBar" style="display:none;">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <i class="iconsax" icon-name="search-normal-2" aria-hidden="true"></i>
         <input type="text" id="pdfSearchInput" placeholder="Find text in compiled PDF..." />
         <span id="pdfSearchCount" class="pdf-search-count">0 found</span>
-        <button class="icon-btn" id="pdfSearchCloseBtn" title="Close Search">✕</button>
+        <button class="icon-btn" id="pdfSearchCloseBtn" title="Close Search"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
       </div>
 
       <div class="pdf-viewport prl-paper-viewport" id="pdfViewport">
@@ -301,7 +299,7 @@
         <div class="ol-logs-header">
           <div class="ol-logs-tabs">
             <button class="ol-log-tab active" id="tabLogsWarnings">
-              <span class="ol-log-tab-icon">⚠</span>
+              <i class="iconsax ol-log-tab-icon" icon-name="warning-triangle" aria-hidden="true"></i>
               <span>Diagnostics</span>
               <span class="ol-badge-danger" id="errorCountBadge" style="display:none;">0</span>
             </button>
@@ -309,18 +307,18 @@
           </div>
           <div class="ol-logs-actions">
             <button class="ol-btn-icon" id="copyLogBtn" title="Copy logs to clipboard">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+              <i class="iconsax" icon-name="copy" aria-hidden="true"></i>
             </button>
             <button class="ol-btn-icon" id="clearLogBtn" title="Clear logs">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              <i class="iconsax" icon-name="broom" aria-hidden="true"></i>
             </button>
-            <button class="ol-btn-icon" id="closeLogsDrawerBtn" title="Close Logs Panel">✕</button>
+            <button class="ol-btn-icon" id="closeLogsDrawerBtn" title="Close Logs Panel"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
           </div>
         </div>
 
         <div class="ol-log-items-list" id="olLogItemsContainer">
           <div class="ol-log-empty-state" id="logEmptyState">
-            <span class="ol-log-clean-check">✓</span>
+            <i class="iconsax ol-log-clean-check" icon-name="tick-circle" aria-hidden="true"></i>
             <span>No compilation errors. Document is clean and PDF is up to date.</span>
           </div>
         </div>
@@ -352,21 +350,18 @@
   <div class="project-menu-header">
     <div class="project-menu-brand">
       <span class="ol-logo-icon" aria-hidden="true">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path>
-          <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
-        </svg>
+        <i class="iconsax" icon-name="book-open" aria-hidden="true"></i>
       </span>
       <span class="project-menu-title">Project Menu</span>
     </div>
-    <button class="icon-btn" id="closeMenuDrawerBtn" title="Close menu">✕</button>
+    <button class="icon-btn" id="closeMenuDrawerBtn" title="Close menu"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
   </div>
 
   <div class="project-menu-body">
     <div class="menu-section">
       <div class="menu-section-title">WORKSPACE</div>
       <button class="menu-download-card menu-submit-card" id="menuProjectsBtn" style="margin-top:0; margin-bottom:8px;">
-        <span class="menu-dl-icon">🗂️</span>
+        <span class="menu-dl-icon"><i class="iconsax" icon-name="folder-open" aria-hidden="true"></i></span>
         <div>
           <div class="menu-dl-label">Manage All Projects</div>
           <div class="menu-dl-sub">Create, switch, or delete saved projects</div>
@@ -378,14 +373,14 @@
       <div class="menu-section-title">DOWNLOAD & EXPORT</div>
       <div class="menu-download-grid">
         <button class="menu-download-card" id="menuDownloadPdfBtn" title="Download compiled PDF">
-          <span class="menu-dl-icon">📄</span>
+          <span class="menu-dl-icon"><i class="iconsax" icon-name="document-download" aria-hidden="true"></i></span>
           <div>
             <div class="menu-dl-label">PDF Document</div>
             <div class="menu-dl-sub">Compiled PDF</div>
           </div>
         </button>
         <button class="menu-download-card" id="menuDownloadZipBtn" title="Download Source ZIP">
-          <span class="menu-dl-icon">📦</span>
+          <span class="menu-dl-icon"><i class="iconsax" icon-name="box" aria-hidden="true"></i></span>
           <div>
             <div class="menu-dl-label">Source (ZIP)</div>
             <div class="menu-dl-sub">All .tex, .bib, assets</div>
@@ -393,7 +388,7 @@
         </button>
       </div>
       <button class="menu-download-card menu-submit-card" id="menuSubmitPackageBtn" title="Run Pre-Flight Check & Export Packages">
-        <span class="menu-dl-icon">🎓</span>
+        <span class="menu-dl-icon"><i class="iconsax" icon-name="award" aria-hidden="true"></i></span>
         <div>
           <div class="menu-dl-label">Pre-Flight & Submission Export</div>
           <div class="menu-dl-sub">IEEE validation, arXiv comment-stripped ZIP, BUBT bundle</div>
@@ -533,7 +528,7 @@
   <div class="modal-dialog" style="width: 660px; max-height: 85vh;">
     <div class="modal-header">
       <span class="modal-title">Saved Projects & New Workspace</span>
-      <button class="icon-btn" id="closeProjectsModalBtn">✕</button>
+      <button class="icon-btn" id="closeProjectsModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="surface-box" style="margin-bottom:16px;">
@@ -563,7 +558,7 @@
   <div class="modal-dialog" style="width: 430px;">
     <div class="modal-header">
       <span class="modal-title" id="authModalTitle">Sign In to Latexleaf</span>
-      <button class="icon-btn" id="closeAuthModalBtn">✕</button>
+      <button class="icon-btn" id="closeAuthModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="sidebar-tab-switcher" style="margin-bottom:14px; border-radius:6px; overflow:hidden;">
@@ -699,7 +694,7 @@
         <span id="settingsHeaderIcon"></span>
         <span>Latexleaf Settings</span>
       </span>
-      <button class="icon-btn" id="closeSettingsBtn">✕</button>
+      <button class="icon-btn" id="closeSettingsBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="settings-form">
@@ -768,7 +763,7 @@
         <span id="statsHeaderIcon"></span>
         <span>Project Statistics & Analytics</span>
       </span>
-      <button class="icon-btn" id="closeStatsBtn">✕</button>
+      <button class="icon-btn" id="closeStatsBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="stats-grid">
@@ -807,7 +802,7 @@
         <span id="shortcutsHeaderIcon"></span>
         <span>Keyboard Shortcuts</span>
       </span>
-      <button class="icon-btn" id="closeShortcutsBtn">✕</button>
+      <button class="icon-btn" id="closeShortcutsBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="shortcuts-list">
@@ -853,7 +848,7 @@
   <div class="modal-dialog" style="width: 420px;">
     <div class="modal-header">
       <span class="modal-title" id="fileModalTitle">Create New File</span>
-      <button class="icon-btn" id="closeFileModalBtn">✕</button>
+      <button class="icon-btn" id="closeFileModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -874,7 +869,7 @@
   <div class="modal-dialog" style="width: 400px;">
     <div class="modal-header">
       <span class="modal-title" id="confirmModalTitle">Confirm Action</span>
-      <button class="icon-btn" id="closeConfirmModalBtn">✕</button>
+      <button class="icon-btn" id="closeConfirmModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <p id="confirmModalMsg" class="confirm-modal-msg"></p>
@@ -893,7 +888,7 @@
 <div class="symbols-popover" id="symbolsPopover">
   <div class="symbols-header">
     <span>LaTeX Math & Symbol Palette</span>
-    <button class="icon-btn" id="closeSymbolsPopoverBtn">✕</button>
+    <button class="icon-btn" id="closeSymbolsPopoverBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
   </div>
   <div class="symbols-tabs">
     <button class="sym-tab active" data-sym-cat="greek">Greek</button>
@@ -909,7 +904,7 @@
   <div class="modal-dialog" style="width: 540px;">
     <div class="modal-header">
       <span class="modal-title" id="shareModalTitle">Share Project</span>
-      <button class="icon-btn" id="closeShareModalBtn">✕</button>
+      <button class="icon-btn" id="closeShareModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="surface-box" style="margin-bottom:16px;">
@@ -948,12 +943,12 @@
   <div class="modal-dialog" style="width: 600px;">
     <div class="modal-header">
       <span class="modal-title">Submission Pre-Flight & Export Packages</span>
-      <button class="icon-btn" id="closeSubmitModalBtn">✕</button>
+      <button class="icon-btn" id="closeSubmitModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="modal-stack">
         <div class="ai-preset-card" id="submitArxivCard">
-          <div class="ai-card-icon" style="background:rgba(9,105,218,0.12); color:#3b82f6;">📦</div>
+          <div class="ai-card-icon" style="background:rgba(9,105,218,0.12); color:#3b82f6;"><i class="iconsax" icon-name="box" aria-hidden="true"></i></div>
           <div style="flex:1;">
             <div class="surface-box-row">
               <strong>arXiv Source Bundle (.zip)</strong>
@@ -964,7 +959,7 @@
         </div>
 
         <div class="ai-preset-card" id="submitIeeeCard">
-          <div class="ai-card-icon" style="background:rgba(16,185,129,0.12); color:#10b981;">📜</div>
+          <div class="ai-card-icon" style="background:rgba(16,185,129,0.12); color:#10b981;"><i class="iconsax" icon-name="shield-tick" aria-hidden="true"></i></div>
           <div style="flex:1;">
             <div class="surface-box-row">
               <strong>Run Manuscript Pre-Flight Check</strong>
@@ -975,7 +970,7 @@
         </div>
 
         <div class="ai-preset-card" id="submitBubtCard">
-          <div class="ai-card-icon" style="background:rgba(245,158,11,0.12); color:#f59e0b;">🎓</div>
+          <div class="ai-card-icon" style="background:rgba(245,158,11,0.12); color:#f59e0b;"><i class="iconsax" icon-name="teacher" aria-hidden="true"></i></div>
           <div style="flex:1;">
             <div class="surface-box-row">
               <strong>Export Full Thesis / Archive Bundle (.zip)</strong>
@@ -996,7 +991,7 @@
   <div class="modal-dialog" style="width: 740px; height: 560px;">
     <div class="modal-header">
       <span class="modal-title">Project Version History & Revisions</span>
-      <button class="icon-btn" id="closeHistoryModalBtn">✕</button>
+      <button class="icon-btn" id="closeHistoryModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body" style="padding:0; display:flex; flex:1; overflow:hidden;">
       <div class="history-sidebar">
@@ -1031,7 +1026,7 @@
   <div class="modal-dialog" style="width: 580px; max-height: 80vh;">
     <div class="modal-header">
       <span class="modal-title">Manuscript Review & Comments</span>
-      <button class="icon-btn" id="closeReviewModalBtn">✕</button>
+      <button class="icon-btn" id="closeReviewModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="surface-box" style="margin-bottom:16px;">
@@ -1056,7 +1051,7 @@
 <!-- Recompile Split Caret Floating Menu -->
 <div class="ol-floating-menu" id="recompileMenu" style="display:none; top:42px; right:195px; width:240px;">
   <div class="floating-popover-header">COMPILER OPTIONS</div>
-  <div class="context-item" id="menuClearCacheBtn">🧹 Recompile Clean</div>
+  <div class="context-item" id="menuClearCacheBtn"><i class="iconsax" icon-name="broom" aria-hidden="true"></i><span>Recompile Clean</span></div>
   <div class="context-divider"></div>
   <div class="floating-popover-row">
     <span>Auto-compile on type</span>
@@ -1083,13 +1078,13 @@
     <div class="popover-user-email" id="popoverUserEmail">Not signed in</div>
     <div class="popover-user-email" id="popoverUserInstitution" style="margin-top:2px; font-weight:500;"></div>
   </div>
-  <div class="context-item" id="popoverAccountBtn">👤 My Account &amp; Profile</div>
-  <div class="context-item" id="popoverAuthBtn">🔐 Sign In / Create Account</div>
-  <a href="landing.html" class="context-item" style="text-decoration:none; color:inherit;">🎓 Student .edu Plan &amp; Landing</a>
-  <div class="context-item" id="popoverThemeToggle">🌓 Toggle Dark/Light Theme</div>
-  <div class="context-item" id="popoverTemplatesBtn">📚 Academic Templates</div>
-  <div class="context-item" id="popoverShortcutsBtn">⌨️ Keyboard Shortcuts</div>
-  <div class="context-item" id="popoverSettingsBtn">⚙️ Project Settings</div>
+  <div class="context-item" id="popoverAccountBtn"><i class="iconsax" icon-name="user-1" aria-hidden="true"></i><span>My Account &amp; Profile</span></div>
+  <div class="context-item" id="popoverAuthBtn"><i class="iconsax" icon-name="login-2" aria-hidden="true"></i><span>Sign In / Create Account</span></div>
+  <a href="landing.html" class="context-item" style="text-decoration:none; color:inherit;"><i class="iconsax" icon-name="teacher" aria-hidden="true"></i><span>Student .edu Plan &amp; Landing</span></a>
+  <div class="context-item" id="popoverThemeToggle"><i class="iconsax" icon-name="moon" aria-hidden="true"></i><span>Toggle Dark/Light Theme</span></div>
+  <div class="context-item" id="popoverTemplatesBtn"><i class="iconsax" icon-name="book-open" aria-hidden="true"></i><span>Academic Templates</span></div>
+  <div class="context-item" id="popoverShortcutsBtn"><i class="iconsax" icon-name="keyboard-1" aria-hidden="true"></i><span>Keyboard Shortcuts</span></div>
+  <div class="context-item" id="popoverSettingsBtn"><i class="iconsax" icon-name="setting-2" aria-hidden="true"></i><span>Project Settings</span></div>
 </div>
 
 <!-- User Account & Profile Center Modal -->
@@ -1097,7 +1092,7 @@
   <div class="modal-dialog" style="width: 560px; max-height: 86vh;">
     <div class="modal-header">
       <span class="modal-title">Account &amp; Academic Profile</span>
-      <button class="icon-btn" id="closeAccountModalBtn">✕</button>
+      <button class="icon-btn" id="closeAccountModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
       <div class="sidebar-tab-switcher" style="margin-bottom:16px; border-radius:6px; overflow:hidden;">
@@ -1189,7 +1184,7 @@
   <div class="modal-dialog" style="width: 780px; height: 600px; max-height: 88vh;">
     <div class="modal-header">
       <span class="modal-title">Academic Resources &amp; Bibliography Hub</span>
-      <button class="icon-btn" id="closeAcademicModalBtn">✕</button>
+      <button class="icon-btn" id="closeAcademicModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body" style="display:flex; flex-direction:column; flex:1; overflow:hidden; padding:14px 18px;">
       <div class="sidebar-tab-switcher" style="margin-bottom:12px; border-radius:6px; overflow:hidden; flex-shrink:0;">

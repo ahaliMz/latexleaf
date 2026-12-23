@@ -245,9 +245,9 @@ class LatexleafApp {
       if (nameEl) nameEl.textContent = user.name;
       if (emailEl) emailEl.textContent = user.email;
       if (instEl) instEl.textContent = [user.institution, user.department].filter(Boolean).join(' · ');
-      if (tierEl) tierEl.textContent = user.isStudent ? '🎓 Student Pro' : 'Account';
-      if (authBtn) authBtn.textContent = '🚪 Sign Out';
-      if (accountBtn) accountBtn.textContent = '👤 My Account & Profile';
+      if (tierEl) tierEl.innerHTML = user.isStudent ? `${ICONS.academic} Student Pro` : 'Account';
+      if (authBtn) authBtn.innerHTML = `${ICONS.logout}<span>Sign Out</span>`;
+      if (accountBtn) accountBtn.innerHTML = `${ICONS.user}<span>My Account &amp; Profile</span>`;
       if (revAuthor && !revAuthor.value) revAuthor.value = user.name;
 
       const hasCustomImg = user.avatar && user.avatar !== 'assets/avatar.jpg';
@@ -268,8 +268,8 @@ class LatexleafApp {
       if (emailEl) emailEl.textContent = 'Not signed in';
       if (instEl) instEl.textContent = '';
       if (tierEl) tierEl.textContent = 'Guest';
-      if (authBtn) authBtn.textContent = '🔐 Sign In / Create Account';
-      if (accountBtn) accountBtn.textContent = '👤 Account (Sign In Required)';
+      if (authBtn) authBtn.innerHTML = `${ICONS.login}<span>Sign In / Create Account</span>`;
+      if (accountBtn) accountBtn.innerHTML = `${ICONS.user}<span>Account (Sign In Required)</span>`;
       if (topImg && topInit) {
         topImg.style.display = 'none';
         topInit.style.display = 'flex';
@@ -630,7 +630,7 @@ class LatexleafApp {
       e.stopPropagation();
       this.lastParsedLog = null;
       if (this.dom.drawerContent) {
-        this.dom.drawerContent.innerHTML = '<div class="ol-log-empty-state"><span class="ol-log-clean-check">✓</span><span>Logs cleared.</span></div>';
+        this.dom.drawerContent.innerHTML = `<div class="ol-log-empty-state"><span class="ol-log-clean-check">${ICONS.check}</span><span>Logs cleared.</span></div>`;
       }
       if (this.dom.errorBadge) {
         this.dom.errorBadge.textContent = '0';
@@ -1323,7 +1323,7 @@ class LatexleafApp {
         </div>
         <div class="inline-input-row">
           <span class="collab-role-tag ${c.role === 'edit' ? 'edit' : ''}">${c.role === 'edit' ? 'Editor' : 'Viewer'}</span>
-          <button class="icon-btn remove-collab-btn" title="Remove collaborator">✕</button>
+          <button class="icon-btn remove-collab-btn" title="Remove collaborator">${ICONS.close}</button>
         </div>
       `;
       row.querySelector('.remove-collab-btn')?.addEventListener('click', async () => {
@@ -1542,13 +1542,13 @@ class LatexleafApp {
           <div class="collab-member-name">${this.escapeHtml(c.author)} · <span style="color:var(--accent); font-weight:500;">${this.escapeHtml(c.file)}:${c.line}</span></div>
           <div class="inline-input-row">
             <span class="collab-member-meta">${this.escapeHtml(c.time)}</span>
-            <button class="icon-btn del-comment-btn" title="Delete comment" style="font-size:11px;">✕</button>
+            <button class="icon-btn del-comment-btn" title="Delete comment">${ICONS.close}</button>
           </div>
         </div>
         <div style="font-size:12.5px; color:var(--text-main); margin-bottom:8px; line-height:1.45;">${this.escapeHtml(c.text)}</div>
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <button class="ol-btn-jump jump-btn" style="font-size:11px; height:24px; padding:0 8px;">Jump to Line ${c.line}</button>
-          <button class="btn-cancel resolve-btn" style="font-size:11px; height:24px; padding:0 8px;">${c.resolved ? '✓ Resolved' : 'Mark Resolved'}</button>
+          <button class="btn-cancel resolve-btn" style="font-size:11px; height:24px; padding:0 8px;">${c.resolved ? 'Resolved' : 'Mark Resolved'}</button>
         </div>
       `;
       card.querySelector('.jump-btn')?.addEventListener('click', () => {
@@ -1706,7 +1706,7 @@ class LatexleafApp {
     const warnings = this.lastParsedLog?.warnings || [];
 
     if (errors.length === 0 && warnings.length === 0) {
-      contentEl.innerHTML = '<div class="ol-log-empty-state"><span class="ol-log-clean-check">✓</span><span>No compilation errors or warnings. Document is clean.</span></div>';
+      contentEl.innerHTML = `<div class="ol-log-empty-state"><span class="ol-log-clean-check">${ICONS.check}</span><span>No compilation errors or warnings. Document is clean.</span></div>`;
       return;
     }
 
@@ -1716,7 +1716,7 @@ class LatexleafApp {
       const item = document.createElement('div');
       item.className = `ol-log-issue-card ${isErr ? 'warn' : 'info'}`;
       item.innerHTML = `
-        <div class="ol-issue-icon-wrap ${isErr ? 'warn' : 'info'}"><span>${isErr ? '✕' : '⚠'}</span></div>
+        <div class="ol-issue-icon-wrap ${isErr ? 'warn' : 'info'}"><span>${isErr ? ICONS.close : ICONS.warning}</span></div>
         <div class="ol-issue-content">
           <div class="ol-issue-header-line">
             <span class="ol-issue-type-badge ${isErr ? 'warn' : 'info'}">${isErr ? 'Error' : 'Warning'}</span>
@@ -1944,12 +1944,12 @@ class LatexleafApp {
 
     this.activeContextData = { type: 'file', path };
     menu.innerHTML = `
-      <div class="context-item" data-action="open">📂 Open in Editor</div>
-      <div class="context-item" data-action="rename">✏️ Rename</div>
-      <div class="context-item" data-action="duplicate">📋 Duplicate File</div>
-      <div class="context-item" data-action="download">⬇️ Download File</div>
+      <div class="context-item" data-action="open">${ICONS.folderOpen}<span>Open in Editor</span></div>
+      <div class="context-item" data-action="rename">${ICONS.edit}<span>Rename</span></div>
+      <div class="context-item" data-action="duplicate">${ICONS.copy}<span>Duplicate File</span></div>
+      <div class="context-item" data-action="download">${ICONS.download}<span>Download File</span></div>
       <div class="context-divider"></div>
-      <div class="context-item danger" data-action="delete">🗑️ Delete</div>
+      <div class="context-item danger" data-action="delete">${ICONS.trash}<span>Delete</span></div>
     `;
     this.rebindContextMenuItems(menu);
 
@@ -1966,11 +1966,11 @@ class LatexleafApp {
 
     this.activeContextData = { type: 'tab', path: tabPath };
     menu.innerHTML = `
-      <div class="context-item" data-action="close">✕ Close Tab</div>
-      <div class="context-item" data-action="close-others">📁 Close Other Tabs</div>
-      <div class="context-item" data-action="close-right">➡️ Close Tabs to the Right</div>
+      <div class="context-item" data-action="close">${ICONS.close}<span>Close Tab</span></div>
+      <div class="context-item" data-action="close-others">${ICONS.folder}<span>Close Other Tabs</span></div>
+      <div class="context-item" data-action="close-right">${ICONS.chevronRight}<span>Close Tabs to the Right</span></div>
       <div class="context-divider"></div>
-      <div class="context-item danger" data-action="close-all">🗑️ Close All Tabs</div>
+      <div class="context-item danger" data-action="close-all">${ICONS.trash}<span>Close All Tabs</span></div>
     `;
     this.rebindContextMenuItems(menu);
 
@@ -2102,8 +2102,8 @@ class LatexleafApp {
       folderLi.style.marginBottom = '2px';
       folderLi.innerHTML = `
         <div class="folder-header">
-          <span class="folder-toggle-icon">▾</span>
-          <span class="folder-icon">📁</span>
+          <span class="folder-toggle-icon">${ICONS.chevronDown}</span>
+          <span class="folder-icon">${ICONS.folder}</span>
           <span class="folder-name">${this.escapeHtml(folder)}</span>
         </div>
         <ul class="folder-children"></ul>
@@ -2139,11 +2139,11 @@ class LatexleafApp {
     const isClsSty = path.endsWith('.cls') || path.endsWith('.sty');
     const isPdfImg = /\.(pdf|png|jpg|jpeg|svg)$/i.test(path);
 
-    const icon = isTex ? '<span style="color:#0969da; font-size:12px;">📄</span>' :
-                 isBib ? '<span style="color:#8250df; font-size:12px;">📖</span>' :
-                 isClsSty ? '<span style="color:#57606a; font-size:12px;">⚙</span>' :
-                 isPdfImg ? '<span style="color:#bf8700; font-size:12px;">🖼</span>' :
-                 '<span style="color:#57606a; font-size:12px;">📄</span>';
+    const icon = isTex ? ICONS.fileTex :
+                 isBib ? ICONS.fileBib :
+                 isClsSty ? ICONS.settings :
+                 isPdfImg ? ICONS.fileImg :
+                 ICONS.fileGeneric;
 
     const mainDoc = this.fileManager.project?.mainFile || 'main.tex';
 
@@ -2231,9 +2231,9 @@ class LatexleafApp {
       tabEl.className = 'editor-tab-item' + (isActive ? ' active' : '');
       const tabName = tabPath.split('/').pop();
       tabEl.innerHTML = `
-        <span style="color:#0969da; font-size:12px;">📄</span>
+        <span class="tab-file-icon">${tabPath.endsWith('.bib') ? ICONS.fileBib : ICONS.fileTex}</span>
         <span>${this.escapeHtml(tabName)}</span>
-        ${this.fileManager.openTabs.length > 1 ? '<button class="tab-close-btn" style="background:none; border:none; color:#8c959f; font-size:11px; cursor:pointer; margin-left:4px;" title="Close tab">✕</button>' : ''}
+        ${this.fileManager.openTabs.length > 1 ? `<button class="tab-close-btn" style="background:none; border:none; color:#8c959f; font-size:11px; cursor:pointer; margin-left:4px;" title="Close tab">${ICONS.close}</button>` : ''}
       `;
 
       tabEl.addEventListener('click', (e) => {
@@ -2305,7 +2305,7 @@ class LatexleafApp {
     if (sections.length === 0) {
       outlineEl.innerHTML = `
         <div style="padding:18px 10px; text-align:center; color:var(--text-muted); font-size:11.5px;">
-          <div style="font-size:16px; margin-bottom:4px;">📑</div>
+          <div style="font-size:18px; margin-bottom:6px; color:var(--primary);">${ICONS.list}</div>
           <div style="font-weight:600; color:var(--text-main);">No sections found</div>
           <div style="font-size:10.5px; margin-top:3px;">Use \\section{...} to structure this file.</div>
         </div>
@@ -2447,7 +2447,7 @@ class LatexleafApp {
     }
 
     if (this.dom.readingTimeBanner) {
-      this.dom.readingTimeBanner.textContent = `⏱️ Estimated Reading Time: ~${stats.estimatedReadingMinutes} min · Estimated Printed Pages: ~${stats.estimatedPrintedPages} pages`;
+      this.dom.readingTimeBanner.textContent = `Estimated Reading Time: ~${stats.estimatedReadingMinutes} min · Estimated Printed Pages: ~${stats.estimatedPrintedPages} pages`;
     }
 
     this.dom.statsModal?.classList.add('open');
@@ -2588,7 +2588,7 @@ class LatexleafApp {
 
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
-    const icon = type === 'error' ? '⚠️' : type === 'success' ? '✓' : 'ℹ️';
+    const icon = type === 'error' ? ICONS.warning : type === 'success' ? ICONS.check : ICONS.templates;
     toast.innerHTML = `<span class="toast-icon">${icon}</span><span>${this.escapeHtml(msg)}</span>`;
 
     container.appendChild(toast);
@@ -2758,7 +2758,7 @@ class LatexleafApp {
     if (headerName) headerName.textContent = user.name || 'Academic User';
 
     const tierBadge = document.getElementById('accountTierBadge');
-    if (tierBadge) tierBadge.textContent = user.isStudent ? '🎓 Student Unlimited (.edu)' : 'Standard Account';
+    if (tierBadge) tierBadge.innerHTML = user.isStudent ? `${ICONS.academic} Student Unlimited (.edu)` : 'Standard Account';
 
     const tierHint = document.getElementById('accountTierHint');
     if (tierHint) {

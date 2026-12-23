@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://iconsax.gitlab.io/i/icons.css" />
   <link rel="stylesheet" href="css/studio.css" />
   <style>
     /* Premium Modern Landing Page Styles */
@@ -575,7 +576,7 @@
   <!-- Hero Section -->
   <header class="hero-section">
     <div class="hero-badge-pill">
-      <span>🎓</span>
+      <i class="iconsax" icon-name="teacher" aria-hidden="true"></i>
       <span>100% Free & Unlimited Access for Students (.edu / .ac.* emails)</span>
     </div>
 
@@ -589,10 +590,12 @@
 
     <div class="hero-cta-wrap">
       <a href="index.html" class="btn-landing-primary btn-hero-main">
-        <span>🚀 Open Studio Instantly</span>
+        <i class="iconsax" icon-name="play" aria-hidden="true"></i>
+        <span>Open Studio Instantly</span>
       </a>
       <button class="btn-landing-ghost btn-hero-main" id="heroSignupBtn">
-        <span>🎓 Register Student (.edu) Account</span>
+        <i class="iconsax" icon-name="teacher" aria-hidden="true"></i>
+        <span>Register Student (.edu) Account</span>
       </button>
     </div>
 
@@ -664,7 +667,7 @@
     <div class="services-grid">
       <!-- Feature 1 -->
       <div class="service-card">
-        <div class="service-icon-box">⚡</div>
+        <div class="service-icon-box"><i class="iconsax" icon-name="flash-1" aria-hidden="true"></i></div>
         <h3 class="service-title">High-Fidelity TeX Live Engine</h3>
         <p class="service-text">
           Run compilation locally or via high-speed server pipeline. Supports standard <code>pdfLaTeX</code>, modern unicode <code>XeLaTeX</code>, and extensible <code>LuaLaTeX</code>.
@@ -673,7 +676,7 @@
 
       <!-- Feature 2 -->
       <div class="service-card">
-        <div class="service-icon-box">🎯</div>
+        <div class="service-icon-box"><i class="iconsax" icon-name="convert" aria-hidden="true"></i></div>
         <h3 class="service-title">Bidirectional SyncTeX v3.1</h3>
         <p class="service-text">
           Double click any rendered paragraph in the PDF to jump immediately to the source line in Monaco editor, or jump forward from code to PDF page.
@@ -682,7 +685,7 @@
 
       <!-- Feature 3 -->
       <div class="service-card">
-        <div class="service-icon-box">✨</div>
+        <div class="service-icon-box"><i class="iconsax" icon-name="magic-star" aria-hidden="true"></i></div>
         <h3 class="service-title">AI Academic Compositor</h3>
         <p class="service-text">
           AI-assisted academic tone rephrasing, LaTeX table synthesis, theorem formatting, and Monaco side-by-side diff review before applying changes.
@@ -691,7 +694,7 @@
 
       <!-- Feature 4 -->
       <div class="service-card" id="collaboration">
-        <div class="service-icon-box">👥</div>
+        <div class="service-icon-box"><i class="iconsax" icon-name="users" aria-hidden="true"></i></div>
         <h3 class="service-title">Real-Time Peer Collaboration</h3>
         <p class="service-text">
           Co-author with advisors and research peers. See active member cursors, share private invite links, and assign Editor vs. Read-Only permissions.
@@ -700,7 +703,7 @@
 
       <!-- Feature 5 -->
       <div class="service-card">
-        <div class="service-icon-box">📦</div>
+        <div class="service-icon-box"><i class="iconsax" icon-name="box" aria-hidden="true"></i></div>
         <h3 class="service-title">Overleaf Compatible Import & Export</h3>
         <p class="service-text">
           Export full source ZIPs or high-resolution PDFs with one click. Compatible with IEEE, ACM, Springer, arXiv, and BUBT thesis standards.
@@ -709,10 +712,10 @@
 
       <!-- Feature 6 -->
       <div class="service-card">
-        <div class="service-icon-box">🛡️</div>
-        <h3 class="service-title">Firebase Cloud & Offline Ready</h3>
+        <div class="service-icon-box"><i class="iconsax" icon-name="shield-tick" aria-hidden="true"></i></div>
+        <h3 class="service-title">Cloud & Persistent Workspace</h3>
         <p class="service-text">
-          Seamless authentication and database sync powered by Firebase, with full offline persistence so you never lose an unsaved equation.
+          Seamless authentication and persistent multi-project workspace sync, with full offline fallback so you never lose an equation.
         </p>
       </div>
     </div>
@@ -750,7 +753,7 @@
             <label class="auth-label" for="signupEmail">University / Institution Email</label>
             <input type="email" class="auth-input" id="signupEmail" placeholder="student@university.edu" required />
             <div class="student-detect-badge" id="studentDetectBadge">
-              🎉 Student / Academic Email Detected! Free Unlimited Pro Tier Unlocked!
+              <i class="iconsax" icon-name="teacher" aria-hidden="true"></i> Student / Academic Email Detected! Free Unlimited Pro Tier Unlocked!
             </div>
           </div>
           <div class="auth-form-group">
@@ -842,8 +845,8 @@
       if (!actionsEl) return;
       if (user) {
         actionsEl.innerHTML = `
-          <span style="font-size:13px; color:#cbd5e1; font-weight:600; padding:6px 12px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); border-radius:8px;">
-            ${user.isStudent ? '🎓 ' : ''}${user.name} · ${user.tier || 'Account'}
+          <span style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#cbd5e1; font-weight:600; padding:6px 12px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); border-radius:8px;">
+            ${user.isStudent ? '<i class="iconsax" icon-name="teacher" style="font-size:14px; color:#34d399;"></i>' : ''}${user.name} · ${user.tier || 'Account'}
           </span>
           <a href="index.html" class="btn-landing-primary">Open Studio</a>
           <button class="btn-landing-ghost" id="navLogoutBtn">Sign Out</button>
