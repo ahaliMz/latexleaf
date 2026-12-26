@@ -10,6 +10,9 @@ export class MonacoEditorManager {
     this.decorations = [];
     this.remoteDecorations = [];
     this.reviewDecorations = [];
+    this.markersByFile = new Map();
+    this.readOnly = false;
+    this._suppressChange = false;
     this.options = options;
     this.onForwardJump = options.onForwardJump || (() => { });
     this.onChange = options.onChange || (() => { });
@@ -68,8 +71,8 @@ export class MonacoEditorManager {
           // Comments
           [/%.*$/, 'comment'],
 
-          // Inline Math
-          [/\$([^$]+)\$/, 'string.math'],
+          // Inline Math (supports escaped \$ and avoids crossing blank lines)
+          [/\$(?:\\.|[^$\\\n])+\$/, 'string.math'],
 
           // Display Math
           [/\\\[/, 'string.math', '@displayMath'],
@@ -361,8 +364,9 @@ export class MonacoEditorManager {
       bracketPairColorization: { enabled: true }
     });
 
-    // Listen to changes
+    // Listen to changes (skip programmatic model loads)
     this.editor.onDidChangeModelContent(() => {
+      if (this._suppressChange || this.readOnly) return;
       if (this.currentPath) {
         this.onChange(this.currentPath, this.editor.getValue());
       }
@@ -408,13 +412,17 @@ export class MonacoEditorManager {
       const lang = isBib ? 'bibtex' : 'latex';
       model = this.monaco.editor.createModel(safeContent, lang);
       this.models.set(path, model);
-    } else {
-      if (model.getValue() !== safeContent) {
+    } else if (model.getValue() !== safeContent) {
+      this._suppressChange = true;
+      try {
         model.setValue(safeContent);
+      } finally {
+        this._suppressChange = false;
       }
     }
 
     this.editor.setModel(model);
+    this.applyMarkersToCurrentModel();
     this.editor.focus();
   }
 
@@ -481,8 +489,9 @@ export class MonacoEditorManager {
   }
 
   setReadOnly(flag) {
+    this.readOnly = Boolean(flag);
     if (this.editor) {
-      this.editor.updateOptions({ readOnly: Boolean(flag) });
+      this.editor.updateOptions({ readOnly: this.readOnly });
     }
   }
 
@@ -552,38 +561,48 @@ export class MonacoEditorManager {
 
   setMarkers(errors = [], warnings = []) {
     if (!this.monaco || !this.editor) return;
-    const model = this.editor.getModel();
-    if (!model) return;
-
-    const markers = [];
+    this.markersByFile.clear();
+    const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
 
     for (const err of errors) {
-      if (err.file === this.currentPath || err.file.endsWith(this.currentPath)) {
-        markers.push({
-          severity: this.monaco.MarkerSeverity.Error,
-          startLineNumber: err.line,
-          startColumn: 1,
-          endLineNumber: err.line,
-          endColumn: 100,
-          message: err.message
-        });
-      }
+      const key = norm(err.file);
+      if (!this.markersByFile.has(key)) this.markersByFile.set(key, []);
+      this.markersByFile.get(key).push({
+        severity: this.monaco.MarkerSeverity.Error,
+        startLineNumber: err.line || 1,
+        startColumn: 1,
+        endLineNumber: err.line || 1,
+        endColumn: 100,
+        message: err.message
+      });
     }
 
     for (const warn of warnings) {
-      if (warn.file === this.currentPath || warn.file.endsWith(this.currentPath)) {
-        markers.push({
-          severity: this.monaco.MarkerSeverity.Warning,
-          startLineNumber: warn.line,
-          startColumn: 1,
-          endLineNumber: warn.line,
-          endColumn: 100,
-          message: warn.message
-        });
-      }
+      const key = norm(warn.file);
+      if (!this.markersByFile.has(key)) this.markersByFile.set(key, []);
+      this.markersByFile.get(key).push({
+        severity: this.monaco.MarkerSeverity.Warning,
+        startLineNumber: warn.line || 1,
+        startColumn: 1,
+        endLineNumber: warn.line || 1,
+        endColumn: 100,
+        message: warn.message
+      });
     }
 
-    this.monaco.editor.setModelMarkers(model, 'latex', markers);
+    // Apply markers across all open models cleanly
+    for (const [modelPath, model] of this.models.entries()) {
+      if (!model || model.isDisposed()) continue;
+      this.monaco.editor.setModelMarkers(model, 'latex', this.markersByFile.get(norm(modelPath)) || []);
+    }
+  }
+
+  applyMarkersToCurrentModel() {
+    if (!this.monaco || !this.editor || !this.currentPath) return;
+    const model = this.editor.getModel();
+    if (!model) return;
+    const norm = String(this.currentPath || '').replace(/\\/g, '/').replace(/^\.\//, '');
+    this.monaco.editor.setModelMarkers(model, 'latex', this.markersByFile.get(norm) || []);
   }
 
   getSelection() {
@@ -593,7 +612,7 @@ export class MonacoEditorManager {
   }
 
   replaceSelection(newText) {
-    if (!this.editor) return;
+    if (!this.editor || this.readOnly) return;
     const selection = this.editor.getSelection();
     this.editor.executeEdits('ai-replace', [
       { range: selection, text: newText, forceMoveMarkers: true }
@@ -601,7 +620,7 @@ export class MonacoEditorManager {
   }
 
   wrapSelection(prefix, suffix) {
-    if (!this.editor) return;
+    if (!this.editor || this.readOnly) return;
     const selection = this.editor.getSelection();
     const model = this.editor.getModel();
     const selectedText = model.getValueInRange(selection);
@@ -611,7 +630,6 @@ export class MonacoEditorManager {
       { range: selection, text: replacement, forceMoveMarkers: true }
     ]);
 
-    // Position cursor inside if nothing was selected
     if (!selectedText) {
       const newPos = {
         lineNumber: selection.startLineNumber,
@@ -623,7 +641,7 @@ export class MonacoEditorManager {
   }
 
   insertSnippet(snippetText) {
-    if (!this.editor) return;
+    if (!this.editor || this.readOnly) return;
     const snippetContribution = this.editor.getContribution('snippetController2');
     if (snippetContribution) {
       snippetContribution.insert(snippetText);
@@ -634,7 +652,7 @@ export class MonacoEditorManager {
   }
 
   formatCode() {
-    if (!this.editor) return;
+    if (!this.editor || this.readOnly) return;
     const model = this.editor.getModel();
     if (!model) return;
     const text = model.getValue();

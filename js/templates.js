@@ -6,7 +6,7 @@ export const TEMPLATES = {
     name: "Quantum-Error-Correction-v2.tex",
     description: "Physical Review Letters (PRL 2024) - Fault-Tolerant Quantum Memory with Anisotropic Noise",
     badge: "PRL / APS",
-    mainFile: "sections/thresholds.tex",
+    mainFile: "main.tex",
     activeFile: "sections/thresholds.tex",
     files: {
       "main.tex": `% ==============================================================================
@@ -18,7 +18,6 @@ export const TEMPLATES = {
 \\usepackage[utf8]{inputenc}
 \\usepackage{amsmath,amsfonts,amssymb}
 \\usepackage{graphicx}
-\\usepackage{cite}
 \\usepackage{booktabs}
 \\usepackage[hidelinks]{hyperref}
 \\input{macros}
@@ -104,14 +103,21 @@ Under biased Pauli dephasing noise, the standard planar surface code \\cite{Kita
 \\mathcal{H} = - J_e \\sum_{s \\in \\mathcal{S}} A_s - J_m \\sum_{p \\in \\mathcal{P}} B_p + \\lambda \\sum_{j} Z_j
 \\end{equation}
 
-where $A_s = \\prod_{i \\in \\partial s} X_i$ represents the star operator and $B_p$ corresponds to the plaquette projector. In Fig.~\\ref{fig:threshold_scaling}, we summarize the empirical decoding threshold $p_{\\mathrm{th}}$ obtained via minimum-weight perfect matching (MWPM) across $10^6$ Monte Carlo rounds.
+where $A_s = \\prod_{i \\in \\partial s} X_i$ represents the star operator and $B_p$ corresponds to the plaquette projector. In Table~\\ref{tab:threshold_scaling}, we summarize the empirical decoding threshold $p_{\\mathrm{th}}$ obtained via minimum-weight perfect matching (MWPM) across $10^6$ Monte Carlo rounds.
 
-\\begin{figure}[htbp]
+\\begin{table}[htbp]
 \\centering
-\\includegraphics[width=0.85\\linewidth]{figures/lattice_2d.png}
 \\caption{Threshold crossing scaling under biased dephasing noise ($\\eta = 1008$).}
-\\label{fig:threshold_scaling}
-\\end{figure}
+\\label{tab:threshold_scaling}
+\\begin{tabular}{lcc}
+\\toprule
+\\textbf{Lattice Topology} & \\textbf{Bias ($\\eta$)} & \\textbf{Threshold ($p_{\\mathrm{th}}$)} \\\\
+\\midrule
+Isotropic Surface Code & 1 & 1.09\\% \\\\
+Square-Octagon Asym. & 1008 & 4.88\\% \\\\
+\\bottomrule
+\\end{tabular}
+\\end{table}
 `,
       "sections/discussion.tex": `\\section{Discussion & Outlook}\\label{sec:discussion}
 
@@ -171,7 +177,6 @@ The demonstrated threshold crossing at $p_{\\mathrm{th}} \\approx 0.0488$ confir
 % ==============================================================================
 \\documentclass[12pt,a4paper,oneside]{report}
 
-\\usepackage[utf8]{inputenc}
 \\usepackage{amsmath,amsfonts,amssymb}
 \\usepackage{graphicx}
 \\usepackage{cite}
@@ -453,6 +458,7 @@ Future research directions will focus on federated learning across decentralized
 
 \\usepackage{cite}
 \\usepackage{amsmath,amssymb,amsfonts}
+\\usepackage{algorithm}
 \\usepackage{algorithmic}
 \\usepackage{graphicx}
 \\usepackage{textcomp}

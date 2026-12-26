@@ -19,8 +19,35 @@ export class PDFViewer {
     this.onError = options.onError || (() => {});
     this.searchMatches = [];
     this.searchIndex = -1;
+    this.renderGen = 0;
+    this.activeRenderTasks = new Map();
 
     this.initPdfJs();
+    this.attachScrollTracker();
+  }
+
+  attachScrollTracker() {
+    if (!this.viewport) return;
+    let rafId = null;
+    this.viewport.addEventListener('scroll', () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        if (!this.pdfDoc || this.pagesRendered.size === 0) return;
+        const vpTop = this.viewport.scrollTop + 80;
+        let bestPage = this.currentPage;
+        for (const [pNum, info] of this.pagesRendered.entries()) {
+          const el = info.container;
+          if (el.offsetTop <= vpTop && (el.offsetTop + el.offsetHeight) >= vpTop) {
+            bestPage = pNum;
+            break;
+          }
+        }
+        if (bestPage !== this.currentPage) {
+          this.currentPage = bestPage;
+          this.onPageChange(this.currentPage, this.totalPages);
+        }
+      });
+    }, { passive: true });
   }
 
   initPdfJs() {
@@ -31,10 +58,21 @@ export class PDFViewer {
   }
 
   async loadPdf(data) {
+    const gen = ++this.renderGen;
+    for (const task of this.activeRenderTasks.values()) {
+      try { task.cancel(); } catch {}
+    }
+    this.activeRenderTasks.clear();
+
+    if (typeof this.currentPdfData === 'string' && this.currentPdfData.startsWith('blob:') && this.currentPdfData !== data) {
+      try { URL.revokeObjectURL(this.currentPdfData); } catch {}
+    }
+
     if (this.pdfDoc) {
       try { await this.pdfDoc.destroy(); } catch (e) {}
       this.pdfDoc = null;
     }
+    if (gen !== this.renderGen) return;
 
     this.currentPdfData = data;
     this.viewport.innerHTML = '';
@@ -46,23 +84,40 @@ export class PDFViewer {
 
     try {
       const loadingTask = window.pdfjsLib.getDocument(data);
-      this.pdfDoc = await loadingTask.promise;
-      this.totalPages = this.pdfDoc.numPages;
+      const doc = await loadingTask.promise;
+      if (gen !== this.renderGen) {
+        try { await doc.destroy(); } catch {}
+        return;
+      }
+      this.pdfDoc = doc;
+      this.totalPages = doc.numPages;
 
-      // Render all pages
       for (let pageNum = 1; pageNum <= this.totalPages; pageNum++) {
-        await this.renderPage(pageNum);
+        if (gen !== this.renderGen) return;
+        await this.renderPage(pageNum, gen);
       }
 
-      this.onPageChange(this.currentPage, this.totalPages);
+      if (gen === this.renderGen) {
+        this.currentPage = Math.min(Math.max(1, this.currentPage), this.totalPages || 1);
+        this.onPageChange(this.currentPage, this.totalPages);
+      }
     } catch (err) {
+      if (err?.name === 'RenderingCancelledException' || gen !== this.renderGen) return;
       console.error('Error rendering PDF:', err);
       throw err;
     }
   }
 
-  async renderPage(pageNum) {
+  async renderPage(pageNum, expectedGen = this.renderGen) {
+    if (!this.pdfDoc || expectedGen !== this.renderGen) return;
+    const prevTask = this.activeRenderTasks.get(pageNum);
+    if (prevTask) {
+      try { prevTask.cancel(); } catch {}
+      this.activeRenderTasks.delete(pageNum);
+    }
+
     const page = await this.pdfDoc.getPage(pageNum);
+    if (expectedGen !== this.renderGen) return;
     const viewport = page.getViewport({ scale: this.scale });
 
     let pageContainer = this.pagesRendered.get(pageNum)?.container;
@@ -107,12 +162,23 @@ export class PDFViewer {
     context.save();
     context.scale(dpr, dpr);
 
-    await page.render({
+    const renderTask = page.render({
       canvasContext: context,
       viewport: viewport
-    }).promise;
+    });
+    this.activeRenderTasks.set(pageNum, renderTask);
+    try {
+      await renderTask.promise;
+    } catch (e) {
+      context.restore();
+      if (e?.name === 'RenderingCancelledException') return;
+      throw e;
+    } finally {
+      this.activeRenderTasks.delete(pageNum);
+    }
 
     context.restore();
+    if (expectedGen !== this.renderGen) return;
 
     // TextLayer rendering for selection & text sync
     let textLayer = pageContainer.querySelector('.pdf-text-layer');
@@ -271,13 +337,17 @@ export class PDFViewer {
   }
 
   async setScale(newScale) {
+    const gen = ++this.renderGen;
     this.scale = Math.round(newScale * 10) / 10;
     if (this.pdfDoc) {
       for (let pageNum = 1; pageNum <= this.totalPages; pageNum++) {
-        await this.renderPage(pageNum);
+        if (gen !== this.renderGen) return;
+        await this.renderPage(pageNum, gen);
       }
     }
-    this.onScaleChange(this.scale);
+    if (gen === this.renderGen) {
+      this.onScaleChange(this.scale);
+    }
   }
 
   download(filename = 'latexleaf_document.pdf') {

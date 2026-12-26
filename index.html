@@ -26,10 +26,10 @@
 <body>
 
 <div id="app">
-  <!-- 1. Master Top Bar -->
+  <!-- 1. Master Top Bar (Calm Overleaf/Typst Layout) -->
   <header class="topbar overleaf-topbar">
     <div class="topbar-left">
-      <button class="ol-menu-btn" id="projectMenuBtn" title="Project Menu: Download, Submit & Settings">
+      <button class="ol-menu-btn" id="projectMenuBtn" title="Project Menu: Projects, Export &amp; Settings">
         <i class="iconsax" icon-name="hamburger-menu" aria-hidden="true"></i>
         <span>Menu</span>
       </button>
@@ -41,12 +41,7 @@
         <span class="ol-brand-wordmark">Latexleaf</span>
       </button>
 
-      <button class="ol-btn-ghost ol-projects-btn" id="projectsBtn" title="Switch, Create or Manage Projects">
-        <i class="iconsax" icon-name="folder-2" aria-hidden="true"></i>
-        <span>Projects</span>
-      </button>
-
-      <div class="ol-project-dropdown" id="projectTitleWrap" title="Edit project title">
+      <div class="ol-project-dropdown" id="projectTitleWrap" title="Click to rename project">
         <input type="text" class="project-title-input" id="projectTitle" value="Untitled.tex" aria-label="Project title" />
       </div>
 
@@ -57,77 +52,75 @@
       <span id="readOnlyBadge" class="read-only-badge" style="display:none;" title="You have read-only viewer access">Read-Only</span>
     </div>
 
-    <!-- Center Navigation Tabs -->
-    <nav class="ol-nav-tabs" id="mainNavTabs" aria-label="Workspace views">
-      <div class="ol-tab-indicator" id="olTabIndicator"></div>
-      <button class="ol-nav-tab active" id="navTabEditor" data-tab="editor">Editor</button>
-      <button class="ol-nav-tab" id="navTabResources" data-tab="resources">Resources</button>
-      <button class="ol-nav-tab" id="navTabHistory" data-tab="history">History</button>
-      <button class="ol-nav-tab" id="navTabReview" data-tab="review">Review</button>
-      <a href="landing.html" class="ol-nav-tab ol-nav-link" title="Services & Student .edu Free Tier">
-        <i class="iconsax" icon-name="teacher" aria-hidden="true"></i>
-        <span>.edu Tier</span>
-      </a>
-    </nav>
-
-    <!-- Right Controls -->
+    <!-- Right Controls (Global View, Collab, Share, Theme & Account) -->
     <div class="topbar-right">
-      <div class="layout-icons-cluster" title="Switch layout">
+      <div class="layout-icons-cluster" title="Switch workspace layout">
         <button class="layout-icon-btn" data-layout="editor" title="Editor Only">
           <i class="iconsax" icon-name="sidebar-left" aria-hidden="true"></i>
         </button>
-        <button class="layout-icon-btn active" data-layout="split" title="Split Screen">
+        <button class="layout-icon-btn active" data-layout="split" title="Split View (Editor + PDF)">
           <i class="iconsax" icon-name="columns" aria-hidden="true"></i>
         </button>
-        <button class="layout-icon-btn" data-layout="pdf" title="PDF Only">
+        <button class="layout-icon-btn" data-layout="pdf" title="PDF Preview Only">
           <i class="iconsax" icon-name="sidebar-right" aria-hidden="true"></i>
         </button>
       </div>
 
-      <button class="ol-btn-icon" id="templatesBtn" title="Academic Templates Library">
-        <i class="iconsax" icon-name="book-open" aria-hidden="true"></i>
+      <div class="ol-collab-avatars" id="collabAvatarsBtn" title="Live Active Sessions"></div>
+
+      <button class="ol-btn-ghost" id="shareBtn" title="Share project &amp; manage collaborators">
+        <i class="iconsax" icon-name="user-1-add" aria-hidden="true"></i>
+        <span>Share</span>
       </button>
 
       <button class="ol-btn-icon" id="themeToggleBtn" title="Toggle Dark / Light Theme (Ctrl+D)">
         <i class="iconsax" icon-name="moon" aria-hidden="true"></i>
       </button>
 
-      <!-- Live Connected Collaborators Presence (populated via SSE) -->
-      <div class="ol-collab-avatars" id="collabAvatarsBtn" title="Live Active Sessions"></div>
-
-      <!-- Master Recompile Split Button -->
-      <div class="ol-recompile-split" id="recompileBtnWrap">
-        <button class="ol-recompile-main" id="recompileBtn" title="Recompile LaTeX Document (Ctrl+Enter)">
-          <span id="recompileIcon" class="ol-recompile-icon"><i class="iconsax" icon-name="play" aria-hidden="true"></i></span>
-          <span id="recompileLabel">Recompile</span>
-          <span class="compile-badge" id="compileTimeBadge" style="display:none;">0.00s</span>
-        </button>
-        <button class="ol-recompile-caret" id="recompileCaret" title="Compiler Options"><i class="iconsax" icon-name="chevron-down" aria-hidden="true" style="font-size:11px;"></i></button>
-      </div>
-
-      <!-- Logs Drawer Toggle Button -->
-      <button class="ol-logs-toggle-btn" id="toggleLogsBtn" title="View Compilation Logs & Diagnostics">
-        <i class="iconsax" icon-name="document-text-1" aria-hidden="true"></i>
-        <span>Logs</span>
-        <span class="ol-logs-badge-pill" id="topLogsBadge" style="display:none;">0</span>
-      </button>
-
-      <!-- Share Button -->
-      <button class="ol-btn-ghost" id="shareBtn" title="Share project & manage collaborators">
-        <i class="iconsax" icon-name="user-1-add" aria-hidden="true"></i>
-        <span>Share</span>
-      </button>
-
-      <!-- User Profile Button -->
-      <button class="ol-user-profile-btn" id="profileAvatarBtn" title="Account & Profile">
+      <button class="ol-user-profile-btn" id="profileAvatarBtn" title="Account &amp; Profile">
         <img class="ol-user-profile-avatar" id="topbarAvatarImg" src="assets/avatar.jpg" alt="User Profile" style="display:none;" />
         <span class="ol-avatar-circle ol-profile-initials" id="topbarAvatarInitials">G</span>
       </button>
     </div>
   </header>
 
-  <!-- 2. Workspace (3 Panes) -->
+  <!-- 2. Workspace (Activity Rail + 3 Panes) -->
   <main class="workspace" id="workspace">
+    <!-- Left Vertical Activity Rail (Overleaf / VS Code Pattern) -->
+    <aside class="ol-activity-rail" id="activityRail" aria-label="Workspace tools">
+      <button class="rail-btn active" id="railFilesBtn" data-rail="files" title="Project Files &amp; Outline">
+        <i class="iconsax" icon-name="folder-2" aria-hidden="true"></i>
+        <span class="rail-label">Files</span>
+      </button>
+      <button class="rail-btn" id="railResourcesBtn" data-rail="resources" title="Academic Hub (DOI / arXiv / Labels / Snippets)">
+        <i class="iconsax" icon-name="book-with-bookmark" aria-hidden="true"></i>
+        <span class="rail-label">Cite</span>
+      </button>
+      <button class="rail-btn" id="railHistoryBtn" data-rail="history" title="Version History &amp; Snapshots">
+        <i class="iconsax" icon-name="refresh" aria-hidden="true"></i>
+        <span class="rail-label">History</span>
+      </button>
+      <button class="rail-btn" id="railReviewBtn" data-rail="review" title="Manuscript Review Comments">
+        <i class="iconsax" icon-name="edit-2" aria-hidden="true"></i>
+        <span class="rail-label">Review</span>
+      </button>
+      <button class="rail-btn" id="railAiBtn" data-rail="ai" title="AI Compositor &amp; Diff">
+        <i class="iconsax" icon-name="magic-star" aria-hidden="true"></i>
+        <span class="rail-label">AI</span>
+      </button>
+
+      <div class="rail-spacer"></div>
+
+      <button class="rail-btn" id="projectsBtn" title="Switch or Create Project">
+        <i class="iconsax" icon-name="folder-open" aria-hidden="true"></i>
+      </button>
+      <button class="rail-btn" id="templatesBtn" title="Academic Templates Library">
+        <i class="iconsax" icon-name="award" aria-hidden="true"></i>
+      </button>
+      <button class="rail-btn" id="railSettingsBtn" title="Compiler &amp; Editor Settings">
+        <i class="iconsax" icon-name="setting-2" aria-hidden="true"></i>
+      </button>
+    </aside>
     <!-- Pane 1: File Tree & Outline -->
     <section class="pane-files overleaf-pane-files" id="paneFiles">
       <div class="sidebar-tab-switcher">
@@ -246,6 +239,23 @@
     <section class="pane-pdf" id="panePdf">
       <div class="pdf-toolbar" id="pdfToolbar">
         <div class="pdf-toolbar-group">
+          <div class="ol-recompile-split" id="recompileBtnWrap">
+            <button class="ol-recompile-main" id="recompileBtn" title="Recompile LaTeX Document (Ctrl+Enter)">
+              <span id="recompileIcon" class="ol-recompile-icon"><i class="iconsax" icon-name="play" aria-hidden="true"></i></span>
+              <span id="recompileLabel">Recompile</span>
+              <span class="compile-badge" id="compileTimeBadge" style="display:none;">0.00s</span>
+            </button>
+            <button class="ol-recompile-caret" id="recompileCaret" title="Compiler Options"><i class="iconsax" icon-name="chevron-down" aria-hidden="true" style="font-size:11px;"></i></button>
+          </div>
+
+          <button class="ol-logs-toggle-btn" id="toggleLogsBtn" title="View Compilation Logs &amp; Diagnostics">
+            <i class="iconsax" icon-name="document-text-1" aria-hidden="true"></i>
+            <span>Logs</span>
+            <span class="ol-logs-badge-pill" id="topLogsBadge" style="display:none;">0</span>
+          </button>
+
+          <div class="topbar-divider ol-tb-sep"></div>
+
           <button class="pdf-tool-btn" id="prevPageBtn" title="Previous Page"><i class="iconsax" icon-name="chevron-left" aria-hidden="true"></i></button>
           <div class="pdf-page-indicator">
             <input type="number" class="pdf-page-input" id="pdfPageInput" value="1" min="1" max="1" aria-label="Current page" />
@@ -373,6 +383,13 @@
           <div class="menu-dl-sub">Create, switch, or delete saved projects</div>
         </div>
       </button>
+      <button class="menu-download-card menu-submit-card" id="menuTemplatesBtn" style="margin-top:0; margin-bottom:8px;">
+        <span class="menu-dl-icon"><i class="iconsax" icon-name="award" aria-hidden="true"></i></span>
+        <div>
+          <div class="menu-dl-label">Load Academic Template</div>
+          <div class="menu-dl-sub">PRL, IEEE Conference/Transactions, BUBT Thesis</div>
+        </div>
+      </button>
     </div>
 
     <div class="menu-section">
@@ -396,23 +413,14 @@
       <button class="menu-download-card menu-submit-card" id="menuSubmitPackageBtn" title="Run Pre-Flight Check & Export Packages">
         <span class="menu-dl-icon"><i class="iconsax" icon-name="award" aria-hidden="true"></i></span>
         <div>
-          <div class="menu-dl-label">Pre-Flight & Submission Export</div>
+          <div class="menu-dl-label">Pre-Flight &amp; Submission Export</div>
           <div class="menu-dl-sub">IEEE validation, arXiv comment-stripped ZIP, BUBT bundle</div>
         </div>
       </button>
     </div>
 
     <div class="menu-section">
-      <div class="menu-section-title">COMPILER & EDITOR SETTINGS</div>
-
-      <div class="menu-form-row">
-        <label class="menu-form-label" for="drawerCompilerSelect">Compiler</label>
-        <select class="form-select menu-select" id="drawerCompilerSelect">
-          <option value="pdflatex" selected>pdfLaTeX</option>
-          <option value="xelatex">XeLaTeX (Bangla/Unicode)</option>
-          <option value="lualatex">LuaLaTeX (Modern fontspec)</option>
-        </select>
-      </div>
+      <div class="menu-section-title">DOCUMENT &amp; STUDIO SETUP</div>
 
       <div class="menu-form-row">
         <label class="menu-form-label" for="drawerMainDocSelect">Main document</label>
@@ -421,12 +429,21 @@
         </select>
       </div>
 
-      <div class="menu-form-row">
-        <label class="menu-form-label" for="drawerThemeSelect">Editor Theme</label>
-        <select class="form-select menu-select" id="drawerThemeSelect">
-          <option value="light" selected>Latexleaf Light</option>
-          <option value="dark">Obsidian Dark</option>
-        </select>
+      <div class="menu-download-grid" style="margin-top:8px;">
+        <button class="menu-download-card" id="drawerOpenSettingsBtn">
+          <span class="menu-dl-icon"><i class="iconsax" icon-name="setting-2" aria-hidden="true"></i></span>
+          <div>
+            <div class="menu-dl-label">Settings</div>
+            <div class="menu-dl-sub">Engine, font, wrap</div>
+          </div>
+        </button>
+        <button class="menu-download-card" id="drawerShortcutsBtn">
+          <span class="menu-dl-icon"><i class="iconsax" icon-name="keyboard-1" aria-hidden="true"></i></span>
+          <div>
+            <div class="menu-dl-label">Shortcuts</div>
+            <div class="menu-dl-sub">Hotkeys reference</div>
+          </div>
+        </button>
       </div>
     </div>
 
@@ -1074,10 +1091,10 @@
   </div>
 </div>
 
-<!-- Recompile Split Caret Floating Menu -->
-<div class="ol-floating-menu" id="recompileMenu" style="display:none; top:42px; right:195px; width:240px;">
+<!-- Recompile Split Caret Floating Menu (positioned dynamically by JS) -->
+<div class="ol-floating-menu" id="recompileMenu" style="display:none; width:240px;">
   <div class="floating-popover-header">COMPILER OPTIONS</div>
-  <div class="context-item" id="menuClearCacheBtn"><i class="iconsax" icon-name="broom" aria-hidden="true"></i><span>Recompile Clean</span></div>
+  <div class="context-item" id="menuClearCacheBtn"><i class="iconsax" icon-name="broom" aria-hidden="true"></i><span>Recompile Document</span></div>
   <div class="context-divider"></div>
   <div class="floating-popover-row">
     <span>Auto-compile on type</span>
@@ -1094,8 +1111,8 @@
   </div>
 </div>
 
-<!-- Profile Popover -->
-<div class="ol-floating-menu" id="profilePopover" style="display:none; top:44px; right:10px; width:256px;">
+<!-- Profile Popover (strictly user & account actions, positioned dynamically) -->
+<div class="ol-floating-menu" id="profilePopover" style="display:none; width:256px;">
   <div class="floating-popover-profile">
     <div class="surface-box-row" style="margin-bottom:2px;">
       <div class="popover-user-name" id="popoverUserName">Guest Session</div>
@@ -1107,10 +1124,6 @@
   <div class="context-item" id="popoverAccountBtn"><i class="iconsax" icon-name="user-1" aria-hidden="true"></i><span>My Account &amp; Profile</span></div>
   <div class="context-item" id="popoverAuthBtn"><i class="iconsax" icon-name="login-2" aria-hidden="true"></i><span>Sign In / Create Account</span></div>
   <a href="landing.html" class="context-item" style="text-decoration:none; color:inherit;"><i class="iconsax" icon-name="teacher" aria-hidden="true"></i><span>Student .edu Plan &amp; Landing</span></a>
-  <div class="context-item" id="popoverThemeToggle"><i class="iconsax" icon-name="moon" aria-hidden="true"></i><span>Toggle Dark/Light Theme</span></div>
-  <div class="context-item" id="popoverTemplatesBtn"><i class="iconsax" icon-name="book-open" aria-hidden="true"></i><span>Academic Templates</span></div>
-  <div class="context-item" id="popoverShortcutsBtn"><i class="iconsax" icon-name="keyboard-1" aria-hidden="true"></i><span>Keyboard Shortcuts</span></div>
-  <div class="context-item" id="popoverSettingsBtn"><i class="iconsax" icon-name="setting-2" aria-hidden="true"></i><span>Project Settings</span></div>
 </div>
 
 <!-- User Account & Profile Center Modal -->
@@ -1328,8 +1341,8 @@
   </div>
 </div>
 
-<!-- Live Active Sessions Popover (populated dynamically from SSE) -->
-<div class="ol-floating-menu" id="collabPopover" style="display:none; top:42px; right:265px; width:245px;">
+<!-- Live Active Sessions Popover (positioned dynamically by JS) -->
+<div class="ol-floating-menu" id="collabPopover" style="display:none; width:245px;">
   <div class="floating-popover-header" id="collabPopoverHeader">ONLINE SESSIONS (0)</div>
   <div class="floating-collab-list" id="collabPopoverList"></div>
 </div>

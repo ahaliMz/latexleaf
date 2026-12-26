@@ -6,7 +6,7 @@ export class CompilerClient {
   constructor(serverUrl = '') {
     this.serverUrl = serverUrl;
     this.hasTexLive = false;
-    this.checkServer();
+    this.serverReadyPromise = this.checkServer();
   }
 
   async checkServer() {
@@ -22,6 +22,10 @@ export class CompilerClient {
   }
 
   async compile(project) {
+    if (this.serverReadyPromise) {
+      await this.serverReadyPromise;
+      this.serverReadyPromise = null;
+    }
     if (this.hasTexLive) {
       try {
         const res = await fetch(`${this.serverUrl}/api/compile`, {
@@ -348,21 +352,41 @@ export class CompilerClient {
     };
   }
 
+  // Balanced-brace argument extraction e.g. \title{...{\footnotesize ...}}
+  extractCommandArg(docText, cmdName) {
+    const re = new RegExp(`\\\\${cmdName}\\*?\\s*(?:\\[[^\\]]*\\]\\s*)?\\{`);
+    const m = re.exec(docText);
+    if (!m) return null;
+    let idx = m.index + m[0].length - 1;
+    let depth = 0;
+    const start = idx + 1;
+    for (; idx < docText.length; idx++) {
+      if (docText[idx] === '\\') { idx++; continue; }
+      if (docText[idx] === '{') depth++;
+      else if (docText[idx] === '}') {
+        depth--;
+        if (depth === 0) return docText.slice(start, idx);
+      }
+    }
+    return null;
+  }
+
   extractMetadata(docText, files) {
-    // Title
     let title = "Document Title";
-    const titleMatch = docText.match(/\\title\{([^}]+)\}/s) ||
-                       docText.match(/{\\bfseries\\LARGE\s+([^}]+)\\par}/s) ||
-                       docText.match(/{\\bfseries\\Large\s+([^}]+)\\par}/s);
-    if (titleMatch) {
-      title = this.cleanLatex(titleMatch[1]).replace(/\s+/g, ' ').trim();
+    const rawTitle = this.extractCommandArg(docText, 'title');
+    if (rawTitle) {
+      title = this.cleanLatex(rawTitle).replace(/\s+/g, ' ').trim();
+    } else {
+      const titleMatch = docText.match(/\{\\bfseries\\LARGE\s+([^}]+)\\par\}/s) ||
+                         docText.match(/\{\\bfseries\\Large\s+([^}]+)\\par\}/s);
+      if (titleMatch) title = this.cleanLatex(titleMatch[1]).replace(/\s+/g, ' ').trim();
     }
 
     // Running Header (venue from \markboth or documentclass, fallback to manuscript title)
     let venueHeader = '';
-    const markMatch = docText.match(/\\markboth\{([^}]*)\}/);
-    if (markMatch && markMatch[1].trim()) {
-      venueHeader = this.cleanLatex(markMatch[1]);
+    const markArg = this.extractCommandArg(docText, 'markboth');
+    if (markArg && markArg.trim()) {
+      venueHeader = this.cleanLatex(markArg);
     } else if (/\{revtex4-2\}/i.test(docText)) {
       venueHeader = 'PHYSICAL REVIEW LETTERS MANUSCRIPT';
     } else if (/\{IEEEtran\}/i.test(docText)) {
@@ -371,10 +395,12 @@ export class CompilerClient {
 
     // Authors
     let authors = "Author Name";
-    const authorMatch = docText.match(/\\author\{([^}]+)\}/s) ||
-                        docText.match(/\\textbf\{Submitted By:\}\\\\\s*([^\\}]+)/s);
-    if (authorMatch) {
-      authors = this.cleanLatex(authorMatch[1]).replace(/\\and/g, ' & ').replace(/\s+/g, ' ').trim();
+    const rawAuthor = this.extractCommandArg(docText, 'author');
+    if (rawAuthor) {
+      authors = this.cleanLatex(rawAuthor).replace(/\\and/g, ' & ').replace(/\s+/g, ' ').trim();
+    } else {
+      const authorMatch = docText.match(/\\textbf\{Submitted By:\}\\\\\s*([^\\}]+)/s);
+      if (authorMatch) authors = this.cleanLatex(authorMatch[1]).replace(/\s+/g, ' ').trim();
     }
 
     // Abstract
@@ -667,9 +693,20 @@ export class CompilerClient {
         continue;
       }
 
-      // Equation Environment
-      if (line.includes('\\begin{equation}') || line.includes('\\begin{align}') || line.startsWith('\\[')) {
+      // Equation Environment (supports single-line & multi-line)
+      if (!inEquation && (line.includes('\\begin{equation}') || line.includes('\\begin{align}') || line.startsWith('\\['))) {
         flushParagraph();
+        const singleEq = line.match(/\\begin\{(?:equation|align)\}([\s\S]*?)\\end\{(?:equation|align)\}/) ||
+                         line.match(/^\\\[([\s\S]*?)\\\]$/);
+        if (singleEq) {
+          blocks.push({
+            type: 'equation',
+            text: singleEq[1].replace(/\\label\{[^}]*\}/g, '').trim(),
+            file: loc.file,
+            line: loc.line
+          });
+          continue;
+        }
         inEquation = true; equationLines = []; eqLoc = loc;
         continue;
       }
@@ -865,28 +902,62 @@ export class CompilerClient {
   parseBibEntries(bibContent) {
     const entries = {};
     if (!bibContent) return entries;
-    const regex = /@(\w+)\s*\{\s*([^,]+),([\s\S]*?)(?=@\w+\s*\{|$)/g;
-    let match;
-    while ((match = regex.exec(bibContent)) !== null) {
-      const key = match[2].trim();
-      const body = match[3];
 
-      const grab = (re) => {
-        const m = body.match(re);
-        return m ? m[1].trim().replace(/[{}]/g, '') : '';
-      };
+    const readField = (body, re) => {
+      const m = re.exec(body);
+      if (!m) return '';
+      let idx = m.index + m[0].length;
+      while (idx < body.length && /\s/.test(body[idx])) idx++;
+      const ch = body[idx];
+      if (ch === '{') {
+        let depth = 0;
+        const start = idx + 1;
+        for (let i = idx; i < body.length; i++) {
+          if (body[i] === '{') depth++;
+          else if (body[i] === '}') {
+            depth--;
+            if (depth === 0) return body.slice(start, i).replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+          }
+        }
+      } else if (ch === '"') {
+        const start = idx + 1;
+        for (let i = start; i < body.length; i++) {
+          if (body[i] === '"' && body[i - 1] !== '\\') return body.slice(start, i).replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+        }
+      } else {
+        const rest = body.slice(idx).match(/^([a-zA-Z0-9_:.-]+)/);
+        return rest ? rest[1].trim() : '';
+      }
+      return '';
+    };
+
+    const headRe = /@(\w+)\s*\{\s*([^,\s]+)\s*,/g;
+    let match;
+    while ((match = headRe.exec(bibContent)) !== null) {
+      const key = match[2].trim();
+      let idx = bibContent.indexOf('{', match.index);
+      let depth = 0, end = bibContent.length;
+      for (; idx < bibContent.length; idx++) {
+        if (bibContent[idx] === '{') depth++;
+        else if (bibContent[idx] === '}') {
+          depth--;
+          if (depth === 0) { end = idx; break; }
+        }
+      }
+      const body = bibContent.slice(match.index + match[0].length, end);
 
       entries[key] = {
         key,
-        title: grab(/title\s*=\s*[\"{](.*?)[\"}],?/i) || 'Untitled',
-        author: grab(/author\s*=\s*[\"{](.*?)[\"}],?/i) || 'Author',
-        year: grab(/year\s*=\s*[\"{]?(\d{4})[\"}],?/i),
-        venue: grab(/(?:journal|booktitle|publisher)\s*=\s*[\"{](.*?)[\"}],?/i) || 'Publication',
-        volume: grab(/volume\s*=\s*[\"{]?(.*?)[\"}],?/i),
-        pages: grab(/pages\s*=\s*[\"{]?(.*?)[\"}],?/i),
-        doi: grab(/doi\s*=\s*[\"{]?(.*?)[\"}],?/i),
-        eprint: grab(/eprint\s*=\s*[\"{]?(.*?)[\"}],?/i)
+        title: readField(body, /(?:^|[\s,])title\s*=\s*/i) || 'Untitled',
+        author: readField(body, /(?:^|[\s,])author\s*=\s*/i) || 'Author',
+        year: readField(body, /(?:^|[\s,])year\s*=\s*/i),
+        venue: readField(body, /(?:^|[\s,])(?:journal|booktitle|publisher)\s*=\s*/i) || 'Publication',
+        volume: readField(body, /(?:^|[\s,])volume\s*=\s*/i),
+        pages: readField(body, /(?:^|[\s,])pages\s*=\s*/i),
+        doi: readField(body, /(?:^|[\s,])doi\s*=\s*/i),
+        eprint: readField(body, /(?:^|[\s,])eprint\s*=\s*/i)
       };
+      headRe.lastIndex = end + 1;
     }
     return entries;
   }
@@ -921,6 +992,12 @@ export class CompilerClient {
       .replace(/\\ref\{([^}]*)\}/g, '$1')
       .replace(/\\eqref\{([^}]*)\}/g, '($1)')
       .replace(/\\label\{([^}]*)\}/g, '')
+      .replace(/\\addcontentsline\{[^}]*\}\{[^}]*\}\{[^}]*\}/g, '')
+      .replace(/\\setcounter\{[^}]*\}\{[^}]*\}/g, '')
+      .replace(/\\pagenumbering\{[^}]*\}/g, '')
+      .replace(/\\affiliation\{[^}]*\}/g, '')
+      .replace(/\\email\{[^}]*\}/g, '')
+      .replace(/\\thanks\{([^}]*)\}/g, '')
       .replace(/\\noindent/g, '')
       .replace(/\\vspace\*?\{[^}]*\}/g, '')
       .replace(/\\hspace\*?\{[^}]*\}/g, '')
@@ -1547,8 +1624,11 @@ export class CompilerClient {
   }
 
   async drawFigureAsset(pdfDoc, page, files, imagePath, { x, y, width, maxH, boxH, fontSize, timesItalic, rgb }) {
-    if (imagePath && files[imagePath]) {
-      const imgData = files[imagePath];
+    const cleanPath = String(imagePath || '').trim().replace(/^\.\//, '');
+    const candidates = cleanPath ? [cleanPath, `${cleanPath}.png`, `${cleanPath}.jpg`, `${cleanPath}.jpeg`] : [];
+    const matchedKey = candidates.find(k => typeof files?.[k] === 'string');
+    if (matchedKey) {
+      const imgData = files[matchedKey];
       try {
         let imgObj = null;
         if (typeof imgData === 'string' && imgData.startsWith('data:image/png;base64,')) {

@@ -12,16 +12,23 @@ export class LogParser {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
 
-      // Track file stack e.g. (chapters/ch1_introduction.tex or (./declaration.tex
-      const fileOpenMatch = line.match(/\((\.\/)?([a-zA-Z0-9_\-/\\]+\.(tex|sty|cls|bbl))/);
-      if (fileOpenMatch) {
-        currentFile = fileOpenMatch[2].replace(/\\/g, '/');
-        fileStack.push(currentFile);
-      }
-
-      // Check closing bracket
-      if (line.includes(')') && fileStack.length > 1) {
-        // file closed roughly
+      // Track file stack cleanly via TeX log parentheses
+      let parenIdx = 0;
+      while (parenIdx < line.length) {
+        if (line[parenIdx] === '(') {
+          const rest = line.slice(parenIdx + 1);
+          const fileOpenMatch = rest.match(/^(\.\/)?([a-zA-Z0-9_\-/\\]+\.(?:tex|sty|cls|bbl))/);
+          if (fileOpenMatch) {
+            currentFile = fileOpenMatch[2].replace(/\\/g, '/');
+            fileStack.push(currentFile);
+            parenIdx += 1 + fileOpenMatch[0].length;
+            continue;
+          }
+        } else if (line[parenIdx] === ')' && fileStack.length > 1) {
+          fileStack.pop();
+          currentFile = fileStack[fileStack.length - 1];
+        }
+        parenIdx++;
       }
 
       // 1. Fatal LaTeX Errors: Lines starting with "!"

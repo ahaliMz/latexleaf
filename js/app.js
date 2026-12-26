@@ -33,6 +33,7 @@ class LatexleafApp {
     this.lastPdfBytes = null;
     this.presenceTimer = null;
     this.onlineMembers = [];
+    this.compileSeq = 0;
     this.dom = {};
   }
 
@@ -50,12 +51,26 @@ class LatexleafApp {
     const requestedProject = urlParams.get('project');
     const shareToken = urlParams.get('token') || '';
     await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken);
+    if (this.fileManager.lastWorkspaceError) {
+      setTimeout(() => this.showToast(this.fileManager.lastWorkspaceError, 'error'), 300);
+    }
 
+    let initializedAuthUser = this.auth.currentUser?.id || null;
     this.syncProjectTitleUi();
     this.renderAuthUi(this.auth.currentUser);
-    this.auth.onAuthStateChanged((user) => {
+    this.auth.onAuthStateChanged(async (user) => {
       this.fileManager.setCredentials(this.auth.token);
       this.renderAuthUi(user);
+      const nextId = user?.id || null;
+      if (nextId !== initializedAuthUser) {
+        initializedAuthUser = nextId;
+        this.editor?.clearModels();
+        await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken);
+        this.syncProjectTitleUi();
+        this.renderFileTree();
+        this.renderTabs();
+        this.recompile(true);
+      }
       this.connectProjectLiveSync();
       this.syncAccessUi();
     });
@@ -100,7 +115,6 @@ class LatexleafApp {
 
     // Initialize interactive animations
     this.initFlutterInkRipples();
-    this.initNavTabIndicator();
   }
 
   cacheDom() {
@@ -123,7 +137,6 @@ class LatexleafApp {
       downloadPdfBtn: document.getElementById('downloadPdfBtn'),
       downloadSourceBtn: document.getElementById('menuDownloadZipBtn'),
       themeToggleBtn: document.getElementById('themeToggleBtn'),
-      popoverThemeToggle: document.getElementById('popoverThemeToggle'),
       jumpToPdfBtn: document.getElementById('directSyncBtn'),
       logDrawer: document.getElementById('olLogsDrawer'),
       errorBadge: document.getElementById('errorCountBadge'),
@@ -159,7 +172,7 @@ class LatexleafApp {
       newFolderBtn: document.getElementById('newFolderBtn'),
       uploadBtn: document.getElementById('uploadBtn'),
       fileUploadInput: document.getElementById('fileUploadInput'),
-      settingsBtn: document.getElementById('popoverSettingsBtn'),
+      settingsBtn: document.getElementById('railSettingsBtn'),
       settingsModal: document.getElementById('settingsModal'),
       closeSettingsBtn: document.getElementById('closeSettingsBtn'),
       saveSettingsBtn: document.getElementById('saveSettingsBtn'),
@@ -178,7 +191,7 @@ class LatexleafApp {
       statBib: document.getElementById('statBib'),
       statsBreakdownContainer: document.getElementById('statsBreakdownContainer'),
       readingTimeBanner: document.getElementById('readingTimeBanner'),
-      shortcutsBtn: document.getElementById('popoverShortcutsBtn'),
+      shortcutsBtn: document.getElementById('drawerShortcutsBtn'),
       shortcutsModal: document.getElementById('shortcutsModal'),
       closeShortcutsBtn: document.getElementById('closeShortcutsBtn'),
       toastContainer: document.getElementById('toastContainer'),
@@ -305,6 +318,30 @@ class LatexleafApp {
     if (this.dom.projectTitle) this.dom.projectTitle.disabled = readOnly;
     if (this.dom.saveStatusText) {
       this.dom.saveStatusText.textContent = readOnly ? 'Read-Only' : 'Saved';
+    }
+    ['newFileBtn', 'newFolderBtn', 'uploadBtn', 'createCheckpointBtn', 'postReviewCommentBtn',
+      'drawerMainDocSelect', 'resetProjectBtn', 'formatCodeBtn'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.disabled = readOnly;
+        el.style.opacity = readOnly ? '0.45' : '';
+        el.style.pointerEvents = readOnly ? 'none' : '';
+      }
+    });
+  }
+
+  anchorPopover(popoverEl, triggerEl, alignRight = true) {
+    if (!popoverEl || !triggerEl) return;
+    const rect = triggerEl.getBoundingClientRect();
+    popoverEl.style.top = `${Math.min(window.innerHeight - 160, Math.round(rect.bottom + 6))}px`;
+    if (alignRight) {
+      const rightOffset = Math.max(8, Math.round(window.innerWidth - rect.right));
+      popoverEl.style.left = 'auto';
+      popoverEl.style.right = `${rightOffset}px`;
+    } else {
+      const leftOffset = Math.min(window.innerWidth - (popoverEl.offsetWidth || 250) - 8, Math.max(8, Math.round(rect.left)));
+      popoverEl.style.right = 'auto';
+      popoverEl.style.left = `${leftOffset}px`;
     }
   }
 
@@ -523,12 +560,8 @@ class LatexleafApp {
       }
     });
 
-    // Theme Toggles
+    // Theme Toggle
     this.dom.themeToggleBtn?.addEventListener('click', () => this.toggleTheme());
-    this.dom.popoverThemeToggle?.addEventListener('click', () => {
-      this.closeAllPopovers();
-      this.toggleTheme();
-    });
 
     document.querySelectorAll('[data-layout]').forEach(btn => {
       btn.addEventListener('click', () => this.setLayout(btn.dataset.layout));
@@ -637,8 +670,12 @@ class LatexleafApp {
     // Quick LaTeX Formatting Toolbar
     document.querySelectorAll('[data-qb]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const qb = btn.dataset.qb;
         if (!this.editor) return;
+        if (this.fileManager.isReadOnly()) {
+          this.showToast('Read-only project: editing is disabled', 'info');
+          return;
+        }
+        const qb = btn.dataset.qb;
         switch (qb) {
           case 'bold': this.editor.wrapSelection('\\textbf{', '}'); break;
           case 'italic': this.editor.wrapSelection('\\textit{', '}'); break;
@@ -743,10 +780,25 @@ class LatexleafApp {
     });
 
     // Templates Modal
-    this.dom.templatesBtn?.addEventListener('click', () => this.dom.templatesModal?.classList.add('open'));
+    const openTemplates = () => {
+      if (this.fileManager.isReadOnly()) {
+        this.showToast('Read-only project: template replacement disabled', 'info');
+        return;
+      }
+      this.dom.templatesModal?.classList.add('open');
+    };
+    this.dom.templatesBtn?.addEventListener('click', openTemplates);
+    document.getElementById('menuTemplatesBtn')?.addEventListener('click', () => {
+      this.closeProjectMenu();
+      openTemplates();
+    });
     this.dom.closeTemplatesBtn?.addEventListener('click', () => this.dom.templatesModal?.classList.remove('open'));
     document.querySelectorAll('[data-template-key]').forEach(card => {
       card.addEventListener('click', () => {
+        if (this.fileManager.isReadOnly()) {
+          this.showToast('Read-only access: cannot replace project template', 'error');
+          return;
+        }
         this.loadTemplate(card.dataset.templateKey);
         this.dom.templatesModal?.classList.remove('open');
       });
@@ -754,6 +806,10 @@ class LatexleafApp {
 
     // Settings Modal
     this.dom.settingsBtn?.addEventListener('click', () => this.dom.settingsModal?.classList.add('open'));
+    document.getElementById('drawerOpenSettingsBtn')?.addEventListener('click', () => {
+      this.closeProjectMenu();
+      this.dom.settingsModal?.classList.add('open');
+    });
     this.dom.closeSettingsBtn?.addEventListener('click', () => this.dom.settingsModal?.classList.remove('open'));
     this.dom.saveSettingsBtn?.addEventListener('click', () => {
       this.applySettings();
@@ -762,6 +818,10 @@ class LatexleafApp {
     });
 
     this.dom.resetProjectBtn?.addEventListener('click', () => {
+      if (this.fileManager.isReadOnly()) {
+        this.showToast('Read-only project: reset disabled', 'error');
+        return;
+      }
       this.showConfirmModal({
         title: 'Reset Project to Defaults',
         message: 'This will revert all files to the active template defaults. Any edits will be lost. Are you sure?',
@@ -778,13 +838,17 @@ class LatexleafApp {
     // Stats & Shortcuts Modals
     this.dom.statsBtn?.addEventListener('click', () => this.openStatsModal());
     this.dom.closeStatsBtn?.addEventListener('click', () => this.dom.statsModal?.classList.remove('open'));
-    this.dom.shortcutsBtn?.addEventListener('click', () => this.dom.shortcutsModal?.classList.add('open'));
+    this.dom.shortcutsBtn?.addEventListener('click', () => {
+      this.closeProjectMenu();
+      this.dom.shortcutsModal?.classList.add('open');
+    });
     this.dom.closeShortcutsBtn?.addEventListener('click', () => this.dom.shortcutsModal?.classList.remove('open'));
 
     this.setupContextMenu();
     this.setupDragAndDrop();
 
     this.dom.newFileBtn?.addEventListener('click', () => {
+      if (this.fileManager.isReadOnly()) { this.showToast('Read-only access', 'error'); return; }
       this.showPromptModal({
         title: 'Create New File',
         label: 'File Name',
@@ -802,6 +866,7 @@ class LatexleafApp {
     });
 
     this.dom.newFolderBtn?.addEventListener('click', () => {
+      if (this.fileManager.isReadOnly()) { this.showToast('Read-only access', 'error'); return; }
       this.showPromptModal({
         title: 'Create New Folder',
         label: 'Folder Name',
@@ -818,15 +883,23 @@ class LatexleafApp {
       });
     });
 
-    this.dom.uploadBtn?.addEventListener('click', () => this.dom.fileUploadInput?.click());
+    this.dom.uploadBtn?.addEventListener('click', () => {
+      if (this.fileManager.isReadOnly()) { this.showToast('Read-only access', 'error'); return; }
+      this.dom.fileUploadInput?.click();
+    });
     this.dom.fileUploadInput?.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       if (files.length > 0) {
-        for (const file of files) {
-          await this.fileManager.uploadFile(file);
+        try {
+          for (const file of files) {
+            await this.fileManager.uploadFile(file);
+          }
+          this.showToast(`Uploaded ${files.length} file(s)`, 'success');
+        } catch (err) {
+          this.showToast(err.message || 'File upload failed', 'error');
+        } finally {
+          this.dom.fileUploadInput.value = '';
         }
-        this.showToast(`Uploaded ${files.length} file(s)`);
-        this.dom.fileUploadInput.value = '';
       }
     });
 
@@ -880,7 +953,7 @@ class LatexleafApp {
       });
     });
 
-    // Recompile Split Caret Floating Menu
+    // Recompile Split Caret Floating Menu (anchored dynamically)
     const recompileCaret = document.getElementById('recompileCaret');
     const recompileMenu = document.getElementById('recompileMenu');
     if (recompileCaret && recompileMenu) {
@@ -888,7 +961,10 @@ class LatexleafApp {
         e.stopPropagation();
         const isOpen = recompileMenu.style.display === 'block';
         this.closeAllPopovers();
-        recompileMenu.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen) {
+          recompileMenu.style.display = 'block';
+          this.anchorPopover(recompileMenu, document.getElementById('recompileBtnWrap') || recompileCaret, false);
+        }
       });
 
       document.getElementById('menuClearCacheBtn')?.addEventListener('click', () => {
@@ -924,12 +1000,7 @@ class LatexleafApp {
       shareModal?.classList.remove('open');
     });
     document.getElementById('copyShareLinkBtn')?.addEventListener('click', () => {
-      const linkAccessSel = document.getElementById('shareLinkAccessSelect');
-    if (linkAccessSel) {
-      linkAccessSel.value = proj.shareAccess === 'view' ? 'view' : 'edit';
-      linkAccessSel.disabled = this.fileManager.accessRole !== 'owner';
-    }
-    const linkInput = document.getElementById('shareLinkInput');
+      const linkInput = document.getElementById('shareLinkInput');
       if (linkInput) {
         navigator.clipboard.writeText(linkInput.value).then(() => {
           this.showToast('Share link copied to clipboard', 'success');
@@ -939,7 +1010,7 @@ class LatexleafApp {
       }
     });
     document.getElementById('shareLinkAccessSelect')?.addEventListener('change', (e) => {
-      if (this.fileManager.project) {
+      if (this.fileManager.project && this.fileManager.accessRole === 'owner') {
         this.fileManager.project.shareAccess = e.target.value === 'view' ? 'view' : 'edit';
         this.fileManager.save(true);
         this.showToast(`Share link set to ${this.fileManager.project.shareAccess === 'view' ? 'Read-Only' : 'Can Edit'}`);
@@ -988,7 +1059,7 @@ class LatexleafApp {
       this.showToast('Complete source archive (.zip) downloaded', 'success');
     });
 
-    // Profile Popover
+    // Profile Popover (anchored dynamically)
     const profileAvatarBtn = document.getElementById('profileAvatarBtn');
     const profilePopover = document.getElementById('profilePopover');
     if (profileAvatarBtn && profilePopover) {
@@ -996,7 +1067,10 @@ class LatexleafApp {
         e.stopPropagation();
         const isOpen = profilePopover.style.display === 'block';
         this.closeAllPopovers();
-        profilePopover.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen) {
+          profilePopover.style.display = 'block';
+          this.anchorPopover(profilePopover, profileAvatarBtn, true);
+        }
       });
       document.getElementById('popoverAccountBtn')?.addEventListener('click', () => {
         profilePopover.style.display = 'none';
@@ -1007,24 +1081,12 @@ class LatexleafApp {
           this.openAccountModal();
         }
       });
-      document.getElementById('popoverTemplatesBtn')?.addEventListener('click', () => {
-        profilePopover.style.display = 'none';
-        this.dom.templatesModal?.classList.add('open');
-      });
-      document.getElementById('popoverShortcutsBtn')?.addEventListener('click', () => {
-        profilePopover.style.display = 'none';
-        this.dom.shortcutsModal?.classList.add('open');
-      });
-      document.getElementById('popoverSettingsBtn')?.addEventListener('click', () => {
-        profilePopover.style.display = 'none';
-        this.dom.settingsModal?.classList.add('open');
-      });
     }
 
     this.bindAccountModalEvents();
     this.bindAcademicResourcesEvents();
 
-    // Collaborators Presence Popover
+    // Collaborators Presence Popover (anchored dynamically)
     const collabAvatars = document.getElementById('collabAvatarsBtn');
     const collabPopover = document.getElementById('collabPopover');
     if (collabAvatars && collabPopover) {
@@ -1032,7 +1094,10 @@ class LatexleafApp {
         e.stopPropagation();
         const isOpen = collabPopover.style.display === 'block';
         this.closeAllPopovers();
-        collabPopover.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen) {
+          collabPopover.style.display = 'block';
+          this.anchorPopover(collabPopover, collabAvatars, true);
+        }
       });
     }
 
@@ -1045,23 +1110,29 @@ class LatexleafApp {
       }
     });
 
-    // Top Navigation Tabs (Editor, Resources, History, Review)
-    document.querySelectorAll('.ol-nav-tab[data-tab]').forEach(tab => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('.ol-nav-tab[data-tab]').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        this.updateNavTabIndicator(tab);
-        const tabId = tab.dataset.tab;
-        if (tabId === 'resources') {
-          this.openAcademicResourcesModal();
-        } else if (tabId === 'history') {
-          this.openHistoryModal();
-        } else if (tabId === 'review') {
-          this.openReviewModal();
-        } else {
-          this.setLayout('split');
-        }
-      });
+    // Left Activity Rail Navigation (Files, Resources, History, Review, AI)
+    document.getElementById('railFilesBtn')?.addEventListener('click', () => {
+      this.setLayout('split');
+      this.dom.workspace?.classList.remove('tree-collapsed');
+      this.dom.paneFiles?.classList.remove('collapsed');
+      this.activateEditorNavTab('files');
+      setTimeout(() => this.editor?.editor?.layout(), 80);
+    });
+    document.getElementById('railResourcesBtn')?.addEventListener('click', () => {
+      this.activateEditorNavTab('resources');
+      this.openAcademicResourcesModal();
+    });
+    document.getElementById('railHistoryBtn')?.addEventListener('click', () => {
+      this.activateEditorNavTab('history');
+      this.openHistoryModal();
+    });
+    document.getElementById('railReviewBtn')?.addEventListener('click', () => {
+      this.activateEditorNavTab('review');
+      this.openReviewModal();
+    });
+    document.getElementById('railAiBtn')?.addEventListener('click', () => {
+      this.syncAiSettingsUi();
+      this.dom.aiDrawer?.classList.toggle('open');
     });
 
     // History Modal
@@ -1145,19 +1216,13 @@ class LatexleafApp {
       submitModal?.classList.add('open');
     });
 
-    document.getElementById('drawerCompilerSelect')?.addEventListener('change', (e) => {
-      this.setActiveEngine(e.target.value, true);
-    });
     document.getElementById('drawerMainDocSelect')?.addEventListener('change', (e) => {
-      if (this.fileManager.project) {
+      if (this.fileManager.project && !this.fileManager.isReadOnly()) {
         this.fileManager.project.mainFile = e.target.value;
         this.fileManager.save(true);
+        this.showToast(`Main entry document set to ${e.target.value}`);
+        this.recompile();
       }
-      this.showToast(`Main entry document set to ${e.target.value}`);
-      this.recompile();
-    });
-    document.getElementById('drawerThemeSelect')?.addEventListener('change', (e) => {
-      this.applyTheme(e.target.value === 'dark');
     });
 
     // Sidebar View Switcher
@@ -1187,11 +1252,9 @@ class LatexleafApp {
     });
 
     document.getElementById('collapseTreeBtn')?.addEventListener('click', () => {
-      const pane = this.dom.paneFiles;
-      if (pane) {
-        pane.classList.toggle('collapsed');
-        if (this.editor?.editor) setTimeout(() => this.editor.editor.layout(), 150);
-      }
+      this.dom.workspace?.classList.toggle('tree-collapsed');
+      this.dom.paneFiles?.classList.toggle('collapsed');
+      if (this.editor?.editor) setTimeout(() => this.editor.editor.layout(), 120);
     });
 
     const filterInput = document.getElementById('filterFilesInput');
@@ -1252,6 +1315,11 @@ class LatexleafApp {
     });
 
     // FileManager Events
+    this.fileManager.on('onSaveStatus', (status) => {
+      if (this.dom.saveStatusText && !this.fileManager.isReadOnly()) {
+        this.dom.saveStatusText.textContent = status;
+      }
+    });
     this.fileManager.on('onTreeChanged', () => {
       this.renderFileTree();
       this.updateWordCount();
@@ -1316,19 +1384,23 @@ class LatexleafApp {
             okText: 'Delete',
             isDanger: true,
             onConfirm: async () => {
-              await this.fileManager.deleteProjectOnServer(p.id);
-              if (isCurrent) {
-                const remaining = (await this.fileManager.listProjects())[0];
-                if (remaining) {
-                  this.editor?.clearModels();
-                  await this.fileManager.switchProject(remaining.id);
-                  this.syncProjectTitleUi();
-                  this.connectProjectLiveSync();
-                  this.recompile();
+              try {
+                await this.fileManager.deleteProjectOnServer(p.id);
+                if (isCurrent) {
+                  const remaining = (await this.fileManager.listProjects())[0];
+                  if (remaining) {
+                    this.editor?.clearModels();
+                    await this.fileManager.switchProject(remaining.id);
+                    this.syncProjectTitleUi();
+                    this.connectProjectLiveSync();
+                    this.recompile();
+                  }
                 }
+                this.openProjectsModal();
+                this.showToast(`Deleted ${p.name}`);
+              } catch (err) {
+                this.showToast(err.message || 'Delete failed', 'error');
               }
-              this.openProjectsModal();
-              this.showToast(`Deleted ${p.name}`);
             }
           });
         });
@@ -1455,12 +1527,10 @@ class LatexleafApp {
     }
   }
 
-  activateEditorNavTab() {
-    const editorTab = document.getElementById('navTabEditor');
-    if (!editorTab) return;
-    document.querySelectorAll('.ol-nav-tab[data-tab]').forEach(t => t.classList.remove('active'));
-    editorTab.classList.add('active');
-    this.updateNavTabIndicator(editorTab);
+  activateEditorNavTab(which = 'files') {
+    document.querySelectorAll('.ol-activity-rail .rail-btn[data-rail]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.rail === which);
+    });
   }
 
   setActiveEngine(engine, triggerCompile = false) {
@@ -1473,8 +1543,6 @@ class LatexleafApp {
     }
     if (this.dom.activeEngineBadge) this.dom.activeEngineBadge.textContent = label;
     if (this.dom.engineSelect) this.dom.engineSelect.value = normalized;
-    const drawerSel = document.getElementById('drawerCompilerSelect');
-    if (drawerSel) drawerSel.value = normalized;
     const menuSel = document.getElementById('menuEngineSelect');
     if (menuSel) menuSel.value = normalized;
 
@@ -1510,15 +1578,6 @@ class LatexleafApp {
   openHistoryModal() {
     const modal = document.getElementById('historyModal');
     if (!modal) return;
-    const recStatus = document.getElementById('accountRecoveryStatus');
-    const recBox = document.getElementById('accountRecoveryKeyBox');
-    if (recBox) recBox.style.display = 'none';
-    if (recStatus) {
-      recStatus.textContent = user.hasRecoveryKey
-        ? 'Recovery key is configured on your account. Click Generate New Key to rotate it.'
-        : 'Generate an offline recovery key to reset your password if forgotten.';
-    }
-
     modal.classList.add('open');
     this.populateHistoryList();
   }
@@ -1662,6 +1721,7 @@ class LatexleafApp {
 
   // --- RECOMPILE PIPELINE & DIAGNOSTICS ---
   async recompile(silent = false) {
+    const seq = ++this.compileSeq;
     const recompileWrap = document.getElementById('recompileBtnWrap');
     recompileWrap?.classList.add('compiling');
     this.dom.recompileBtn?.classList.add('compiling');
@@ -1670,10 +1730,18 @@ class LatexleafApp {
     this.setStatus('Compiling LaTeX document...', true);
 
     try {
-      this.fileManager.setFileContent(this.fileManager.activeFile, this.editor.getValue(), true);
+      if (!this.fileManager.isReadOnly()) {
+        this.fileManager.setFileContent(this.fileManager.activeFile, this.editor.getValue(), true);
+      }
       const startTime = performance.now();
 
       const result = await this.compiler.compile(this.fileManager.project);
+      if (seq !== this.compileSeq) {
+        if (result?.pdfBlobUrl?.startsWith('blob:')) {
+          try { URL.revokeObjectURL(result.pdfBlobUrl); } catch {}
+        }
+        return;
+      }
       const duration = Math.round(performance.now() - startTime);
 
       if (result.pdfBytes) this.lastPdfBytes = result.pdfBytes;
@@ -1832,6 +1900,10 @@ class LatexleafApp {
 
   // --- LIVE AI COMPOSITOR ---
   async triggerAiAction(action, customPrompt = '') {
+    if (this.fileManager.isReadOnly()) {
+      this.showToast('Read-only project: AI edits are disabled', 'info');
+      return;
+    }
     const selection = this.editor.getSelection();
     const activeText = selection || this.editor.getValue();
 
@@ -1988,6 +2060,10 @@ class LatexleafApp {
         btn.title = item.cmd;
         btn.innerHTML = `<span class="sym-char">${item.label}</span><span class="sym-code">${this.escapeHtml(item.cmd.split(' ')[0])}</span>`;
         btn.addEventListener('click', () => {
+          if (this.fileManager.isReadOnly()) {
+            this.showToast('Read-only project: editing disabled', 'info');
+            return;
+          }
           if (this.editor) {
             this.editor.insertSnippet(item.cmd);
           }
@@ -2008,7 +2084,13 @@ class LatexleafApp {
 
     this.dom.symbolsToggleBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.dom.symbolsPopover?.classList.toggle('open');
+      const pop = this.dom.symbolsPopover;
+      if (!pop) return;
+      const opening = !pop.classList.contains('open');
+      pop.classList.toggle('open', opening);
+      if (opening) {
+        this.anchorPopover(pop, this.dom.symbolsToggleBtn, false);
+      }
     });
 
     this.dom.closeSymbolsPopoverBtn?.addEventListener('click', () => {
@@ -2237,12 +2319,20 @@ class LatexleafApp {
     pane.addEventListener('drop', async (e) => {
       e.preventDefault();
       pane.classList.remove('dragover');
+      if (this.fileManager.isReadOnly()) {
+        this.showToast('Read-only access: upload disabled', 'error');
+        return;
+      }
       const files = Array.from(e.dataTransfer?.files || []);
       if (files.length > 0) {
-        for (const file of files) {
-          await this.fileManager.uploadFile(file);
+        try {
+          for (const file of files) {
+            await this.fileManager.uploadFile(file);
+          }
+          this.showToast(`Uploaded ${files.length} file(s)`, 'success');
+        } catch (err) {
+          this.showToast(err.message || 'Upload failed', 'error');
         }
-        this.showToast(`Uploaded ${files.length} file(s)`);
       }
     });
   }
@@ -2304,10 +2394,18 @@ class LatexleafApp {
         e.preventDefault();
         e.stopPropagation();
         toggle.style.background = '';
+        if (this.fileManager.isReadOnly()) {
+          this.showToast('Read-only access: upload disabled', 'error');
+          return;
+        }
         const dropped = Array.from(e.dataTransfer?.files || []);
         if (dropped.length > 0) {
-          for (const f of dropped) await this.fileManager.uploadFile(f, folder);
-          this.showToast(`Uploaded ${dropped.length} file(s) to ${folder}/`, 'success');
+          try {
+            for (const f of dropped) await this.fileManager.uploadFile(f, folder);
+            this.showToast(`Uploaded ${dropped.length} file(s) to ${folder}/`, 'success');
+          } catch (err) {
+            this.showToast(err.message || 'Upload failed', 'error');
+          }
         }
       });
 
@@ -2445,12 +2543,9 @@ class LatexleafApp {
   }
 
   handleEditorChange(path, content) {
-    if (this.dom.saveStatusText) this.dom.saveStatusText.textContent = 'Saving...';
+    if (this.fileManager.isReadOnly()) return;
     this.fileManager.setFileContent(path, content, false);
     this.updateWordCount();
-    setTimeout(() => {
-      if (this.dom.saveStatusText) this.dom.saveStatusText.textContent = 'Saved';
-    }, 550);
 
     if (this.autoCompile) {
       if (this.autoCompileTimer) clearTimeout(this.autoCompileTimer);
@@ -2589,13 +2684,14 @@ class LatexleafApp {
   }
 
   applySettings() {
+    const prevEngine = this.fileManager.project?.engine || 'pdflatex';
     const engine = this.dom.engineSelect?.value || 'pdflatex';
     const fontSize = parseFloat(this.dom.fontSizeSelect?.value || '13.5');
     const tabSize = parseInt(this.dom.tabSizeSelect?.value || '2', 10);
     const wordWrap = this.dom.wordWrapSelect?.value || 'on';
     const lineNumbers = this.dom.lineNumbersSelect?.value || 'on';
 
-    this.setActiveEngine(engine, false);
+    this.setActiveEngine(engine, prevEngine !== engine);
 
     if (this.editor) {
       this.editor.updateOptions({ fontSize, tabSize, wordWrap, lineNumbers });
@@ -2673,14 +2769,14 @@ class LatexleafApp {
       const cols = [...drag.cols];
 
       if (drag.num === 1) {
-        const newLeft = Math.max(160, Math.min(420, parseFloat(cols[0]) + dx));
-        cols[0] = `${newLeft}px`;
+        const newLeft = Math.max(160, Math.min(420, parseFloat(cols[1]) + dx));
+        cols[1] = `${newLeft}px`;
       } else if (drag.num === 2) {
-        const leftEditor = parseFloat(cols[2]) + dx;
-        const rightPdf = parseFloat(cols[4]) - dx;
+        const leftEditor = parseFloat(cols[3]) + dx;
+        const rightPdf = parseFloat(cols[5]) - dx;
         if (leftEditor > 220 && rightPdf > 220) {
-          cols[2] = `${leftEditor}px`;
-          cols[4] = `${rightPdf}px`;
+          cols[3] = `${leftEditor}px`;
+          cols[5] = `${rightPdf}px`;
         }
       }
 
@@ -2702,24 +2798,23 @@ class LatexleafApp {
     const ws = this.dom.workspace;
     if (!ws) return;
 
+    ws.classList.remove('tree-collapsed', 'layout-editor', 'layout-pdf', 'layout-split');
+    ws.classList.add(`layout-${mode}`);
+    ws.style.gridTemplateColumns = '';
+
     document.querySelectorAll('[data-layout]').forEach(b => {
       b.classList.toggle('active', b.dataset.layout === mode);
     });
 
     const { paneFiles, gutter1, paneEditor, gutter2, panePdf } = this.dom;
-    if (paneFiles) paneFiles.style.display = mode === 'pdf' ? 'none' : 'flex';
+    if (paneFiles) {
+      paneFiles.classList.remove('collapsed');
+      paneFiles.style.display = mode === 'pdf' ? 'none' : 'flex';
+    }
     if (gutter1) gutter1.style.display = mode === 'pdf' ? 'none' : 'block';
     if (paneEditor) paneEditor.style.display = mode === 'pdf' ? 'none' : 'flex';
     if (gutter2) gutter2.style.display = mode === 'split' ? 'block' : 'none';
     if (panePdf) panePdf.style.display = mode === 'editor' ? 'none' : 'flex';
-
-    if (mode === 'editor') {
-      ws.style.gridTemplateColumns = '240px 6px 1fr 0px 0px';
-    } else if (mode === 'pdf') {
-      ws.style.gridTemplateColumns = '0px 0px 0px 0px 1fr';
-    } else {
-      ws.style.gridTemplateColumns = '240px 6px 1fr 6px 1fr';
-    }
 
     if (this.editor?.editor) {
       setTimeout(() => this.editor.editor.layout(), 80);
@@ -2742,9 +2837,6 @@ class LatexleafApp {
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     localStorage.setItem('latexleaf-theme', isDark ? 'dark' : 'light');
 
-    const drawerTheme = document.getElementById('drawerThemeSelect');
-    if (drawerTheme) drawerTheme.value = isDark ? 'dark' : 'light';
-
     if (this.dom.themeToggleBtn) {
       this.dom.themeToggleBtn.innerHTML = isDark ? ICONS.sun : ICONS.moon;
       this.dom.themeToggleBtn.title = isDark ? 'Switch to Light Theme (Ctrl+D)' : 'Switch to Dark Theme (Ctrl+D)';
@@ -2754,6 +2846,10 @@ class LatexleafApp {
   }
 
   loadTemplate(key) {
+    if (this.fileManager.isReadOnly()) {
+      this.showToast('Read-only project: cannot change template', 'error');
+      return;
+    }
     this.editor?.clearModels();
     this.fileManager.loadTemplate(key, true);
     this.syncProjectTitleUi();
@@ -2797,7 +2893,7 @@ class LatexleafApp {
   initFlutterInkRipples() {
     document.addEventListener('pointerdown', (e) => {
       const target = e.target.closest(
-        '.ol-nav-tab, .ol-menu-btn, .ol-recompile-main, .ol-recompile-caret, ' +
+        '.rail-btn, .ol-menu-btn, .ol-recompile-main, .ol-recompile-caret, ' +
         '.ol-btn-ghost, .ol-btn-icon, .brand-logo, .pdf-tool-btn, .direct-sync-btn, ' +
         '.tree-action-btn, .editor-tab-item, .btn-secondary, .btn-accept-diff, ' +
         '.menu-download-card, .outline-item, .icon-btn, .layout-icon-btn, .context-item'
@@ -2820,27 +2916,6 @@ class LatexleafApp {
 
       setTimeout(() => ripple.remove(), 550);
     }, { passive: true });
-  }
-
-  initNavTabIndicator() {
-    const activeTab = document.querySelector('.ol-nav-tab.active') || document.getElementById('navTabEditor');
-    if (activeTab) {
-      setTimeout(() => this.updateNavTabIndicator(activeTab), 50);
-    }
-    window.addEventListener('resize', () => {
-      const current = document.querySelector('.ol-nav-tab.active');
-      if (current) this.updateNavTabIndicator(current);
-    });
-  }
-
-  updateNavTabIndicator(activeTab) {
-    const indicator = document.getElementById('olTabIndicator');
-    const container = document.getElementById('mainNavTabs');
-    if (!indicator || !container || !activeTab) return;
-    const cRect = container.getBoundingClientRect();
-    const tRect = activeTab.getBoundingClientRect();
-    indicator.style.left = `${tRect.left - cRect.left}px`;
-    indicator.style.width = `${tRect.width}px`;
   }
 
   // --- USER ACCOUNT & PROFILE CENTER ---
@@ -3132,6 +3207,10 @@ class LatexleafApp {
   }
 
   appendBibtexEntry(key, bibtexText) {
+    if (this.fileManager.isReadOnly()) {
+      this.showToast('Read-only project: cannot modify bibliography', 'error');
+      return;
+    }
     const files = this.fileManager.getFiles();
     const targetBib = Object.keys(files).find(f => f.endsWith('.bib')) || 'references.bib';
     if (!(targetBib in files)) {
@@ -3156,15 +3235,6 @@ class LatexleafApp {
   openAcademicResourcesModal() {
     const modal = document.getElementById('academicResourcesModal');
     if (!modal) return;
-    const recStatus = document.getElementById('accountRecoveryStatus');
-    const recBox = document.getElementById('accountRecoveryKeyBox');
-    if (recBox) recBox.style.display = 'none';
-    if (recStatus) {
-      recStatus.textContent = user.hasRecoveryKey
-        ? 'Recovery key is configured on your account. Click Generate New Key to rotate it.'
-        : 'Generate an offline recovery key to reset your password if forgotten.';
-    }
-
     modal.classList.add('open');
     this.renderProjectBibList();
     this.renderProjectLabelsList();
@@ -3214,6 +3284,10 @@ class LatexleafApp {
         this.showToast(`Inserted \\cite{${entry.key}}`);
       });
       card.querySelector('.del-bib-btn')?.addEventListener('click', () => {
+        if (this.fileManager.isReadOnly()) {
+          this.showToast('Read-only project: cannot edit bibliography', 'error');
+          return;
+        }
         const files = this.fileManager.getFiles();
         for (const bibFile of Object.keys(files).filter(f => f.endsWith('.bib'))) {
           const updated = removeBibEntryByKey(files[bibFile], entry.key);

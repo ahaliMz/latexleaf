@@ -38,9 +38,9 @@ function extractDoi(input) {
 
 function extractArxivId(input) {
   const raw = String(input || '').trim();
-  const urlMatch = raw.match(/arxiv\.org\/(?:abs|pdf)\/([0-9]{4}\.[0-9]{4,5}(?:v\d+)?|[a-z-]+\/[0-9]{7}(?:v\d+)?)/i);
+  const urlMatch = raw.match(/arxiv\.org\/(?:abs|pdf)\/([0-9]{4}\.[0-9]{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?\/[0-9]{7}(?:v\d+)?)/i);
   if (urlMatch) return urlMatch[1];
-  const prefixMatch = raw.match(/^(?:arXiv:)?([0-9]{4}\.[0-9]{4,5}(?:v\d+)?)$/i);
+  const prefixMatch = raw.match(/^(?:arXiv:)?([0-9]{4}\.[0-9]{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?\/[0-9]{7}(?:v\d+)?)$/i);
   return prefixMatch ? prefixMatch[1] : null;
 }
 
@@ -65,10 +65,11 @@ export async function fetchCitationByQuery(query) {
   const q = String(query || '').trim();
   if (!q) return { success: false, message: 'Enter a DOI, arXiv ID, or paper title.' };
 
-  // 1. Direct DOI resolution
+  // 1. Direct DOI resolution (preserve slash between prefix and suffix)
   const doi = extractDoi(q);
   if (doi) {
-    const resp = await fetch(`https://doi.org/${encodeURIComponent(doi)}`, {
+    const encodedDoi = doi.split('/').map(encodeURIComponent).join('/');
+    const resp = await fetch(`https://doi.org/${encodedDoi}`, {
       headers: { Accept: 'application/x-bibtex' },
       signal: AbortSignal.timeout(8000)
     });

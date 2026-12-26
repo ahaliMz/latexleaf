@@ -703,16 +703,32 @@ button, input, select, textarea {
   border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
-/* 3-Pane Workspace Container */
+/* Studio Workspace Container (Activity Rail + 3 Panes) */
 .workspace {
   display: grid;
-  grid-template-columns: 240px 6px 1fr 6px 1fr;
+  grid-template-columns: 44px 236px 6px 1fr 6px 1fr;
   height: 100%;
   min-height: 0;
   width: 100%;
   overflow: hidden;
   position: relative;
   transition: grid-template-columns 0.15s ease-out;
+}
+
+.workspace.tree-collapsed {
+  grid-template-columns: 44px 0px 0px 1fr 6px 1fr !important;
+}
+.workspace.tree-collapsed .pane-files,
+.workspace.tree-collapsed #gutter1 {
+  display: none !important;
+}
+
+.workspace.layout-editor {
+  grid-template-columns: 44px 236px 6px 1fr 0px 0px;
+}
+
+.workspace.layout-pdf {
+  grid-template-columns: 44px 0px 0px 0px 0px 1fr;
 }
 
 /* Draggable Gutters */
@@ -1875,16 +1891,15 @@ button, input, select, textarea {
   margin: 4px 0;
 }
 
-/* Greek & Math Symbols Floating Palette */
 .symbols-popover {
   position: fixed;
   display: none;
-  z-index: 999;
+  z-index: 1500;
   width: 320px;
   background: var(--modal-bg);
-  border: 1px solid var(--sidebar-border);
+  border: 1px solid var(--card-border);
   border-radius: 10px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
   flex-direction: column;
   overflow: hidden;
 }
@@ -1963,8 +1978,10 @@ button, input, select, textarea {
   transform: scale(1.05);
 }
 
+.sym-char,
 .sym-glyph {
   font-size: 15px;
+  line-height: 1.1;
   color: var(--text-main);
   font-family: serif;
 }
@@ -2009,7 +2026,7 @@ button, input, select, textarea {
 }
 
 .breakdown-table tr:hover td {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(16, 185, 129, 0.06);
 }
 
 .reading-time-banner {
@@ -2100,11 +2117,11 @@ button, input, select, textarea {
   display: block;
 }
 
-/* Fullscreen Mode for PDF Preview */
+/* Fullscreen Mode for PDF Preview (below modals, popovers & toasts) */
 .pane-pdf.fullscreen-mode {
   position: fixed !important;
   top: 0; left: 0; right: 0; bottom: 0;
-  z-index: 9999;
+  z-index: 1100;
   width: 100% !important;
   height: 100% !important;
   background: var(--bg-pdf);
@@ -4764,7 +4781,9 @@ button, input, select, textarea {
   position: fixed;
   background: var(--modal-bg);
   border: 1px solid var(--card-border);
-  z-index: 1100;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+  z-index: 1500;
   overflow: hidden;
   font-size: 12px;
 }
@@ -5189,4 +5208,254 @@ button, input, select, textarea {
   border: 1px solid rgba(245, 158, 11, 0.45);
   font-size: 11px;
   font-weight: 600;
+}
+
+/* ==========================================================================
+   OVERLEAF + TYPST CLEAN ARCHITECTURE: ACTIVITY RAIL, TOOLBARS & DARK MODE
+   ========================================================================== */
+.ol-activity-rail {
+  width: 44px;
+  background: #f1f5f9;
+  border-right: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px;
+  gap: 4px;
+  user-select: none;
+  z-index: 20;
+}
+
+[data-theme="dark"] .ol-activity-rail {
+  background: #0b1120;
+  border-right-color: #1e293b;
+}
+
+.rail-btn {
+  width: 36px;
+  min-height: 40px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.rail-btn .iconsax {
+  font-size: 16px;
+}
+
+.rail-label {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.rail-btn:hover {
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
+}
+
+.rail-btn.active {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.rail-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #10b981;
+}
+
+[data-theme="dark"] .rail-btn {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .rail-btn:hover,
+[data-theme="dark"] .rail-btn.active {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+.rail-spacer {
+  flex: 1;
+}
+
+/* Prevent horizontal clipping on Editor & PDF toolbars at 1280px/1366px */
+.overleaf-toolbar,
+.pdf-toolbar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.overleaf-toolbar::-webkit-scrollbar,
+.pdf-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* PDF Toolbar Recompile & Logs Compact Integration (Overleaf Placement) */
+.pdf-toolbar .ol-recompile-main {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.pdf-toolbar .ol-recompile-caret {
+  height: 26px;
+  width: 20px;
+}
+.pdf-toolbar .ol-logs-toggle-btn {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  color: var(--text-main);
+}
+.pdf-toolbar .ol-logs-toggle-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--sidebar-item-hover);
+}
+
+/* Status bar separator */
+.status-sep {
+  opacity: 0.45;
+  margin: 0 3px;
+}
+
+/* Z-index Clean Hierarchy (Modals > PDF Fullscreen) */
+.modal-overlay { z-index: 1250; }
+.project-menu-drawer { z-index: 1350; }
+.menu-drawer-backdrop { z-index: 1340; }
+.ai-drawer { z-index: 1200; }
+.custom-context-menu { z-index: 1500; }
+.toast-container { z-index: 2000; }
+
+/* Full Dark Mode Fixes for Sidebar, Editor Tabs Bar & Log Cards */
+[data-theme="dark"] .pane-files.overleaf-pane-files {
+  background: var(--bg-sidebar);
+  border-right-color: var(--sidebar-border);
+}
+[data-theme="dark"] .tree-top-controls {
+  background: var(--bg-sidebar);
+  border-bottom-color: var(--sidebar-border);
+}
+[data-theme="dark"] .project-name-text,
+[data-theme="dark"] .folder-name,
+[data-theme="dark"] .file-name-text {
+  color: var(--text-main);
+}
+[data-theme="dark"] .tree-search-bar {
+  background: var(--bg-sidebar);
+  border-bottom-color: var(--sidebar-border);
+}
+[data-theme="dark"] .tree-search-bar input {
+  background: var(--card-bg);
+  border-color: var(--card-border);
+  color: var(--text-main);
+}
+[data-theme="dark"] .folder-header {
+  color: var(--text-main);
+}
+[data-theme="dark"] .folder-header:hover,
+[data-theme="dark"] .file-item:hover {
+  background: var(--sidebar-item-hover);
+  color: var(--primary);
+}
+[data-theme="dark"] .file-item.active {
+  background: rgba(56, 189, 248, 0.14) !important;
+  color: #38bdf8 !important;
+  border-left-color: #38bdf8;
+}
+[data-theme="dark"] .file-item.active .file-name-text {
+  color: #38bdf8 !important;
+}
+
+[data-theme="dark"] .editor-top-bar {
+  background: #0f1420;
+  border-bottom-color: #1e293b;
+}
+
+[data-theme="dark"] .ol-log-items-list {
+  background: #0b1120;
+}
+[data-theme="dark"] .ol-log-issue-card {
+  background: #111827;
+  border-color: #1f2937;
+}
+[data-theme="dark"] .ol-log-issue-card.warn {
+  background: #16141c;
+}
+[data-theme="dark"] .ol-log-issue-card.info {
+  background: #0f172a;
+}
+[data-theme="dark"] .ol-issue-code-key,
+[data-theme="dark"] .ol-issue-msg {
+  color: #cbd5e1;
+}
+[data-theme="dark"] .ol-issue-file-tag {
+  background: #1e293b;
+  border-color: #334155;
+  color: #94a3b8;
+}
+[data-theme="dark"] .ol-btn-jump.primary {
+  background: #1e293b;
+  border-color: #334155;
+  color: #38bdf8;
+}
+[data-theme="dark"] .ol-btn-jump.primary:hover {
+  background: #0f172a;
+  border-color: #38bdf8;
+}
+[data-theme="dark"] .ol-log-empty-state {
+  color: #94a3b8;
+}
+
+/* Search Highlight visibility inside PDF.js textLayer */
+.pdf-text-layer span.pdf-search-match,
+.pdf-text-layer span.pdf-search-match-active {
+  color: transparent !important;
+  opacity: 1 !important;
+}
+
+/* Responsive Topbar & Pane Polish for Compact Laptops */
+@media (max-width: 1360px) {
+  .workspace {
+    grid-template-columns: 42px 210px 6px 1fr 6px 1fr;
+  }
+  .ol-activity-rail {
+    width: 42px;
+  }
+  .project-title-input {
+    width: 150px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .ol-brand-wordmark {
+    display: none;
+  }
+  .ol-save-status {
+    display: none;
+  }
+  .project-title-input {
+    width: 120px;
+  }
 }

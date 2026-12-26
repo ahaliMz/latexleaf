@@ -20,8 +20,10 @@ export class FileManager {
       onFileChanged: [],
       onTreeChanged: [],
       onActiveFileChanged: [],
-      onTabsChanged: []
+      onTabsChanged: [],
+      onSaveStatus: []
     };
+    this.lastWorkspaceError = null;
 
     this.initLocalFallback();
   }
@@ -62,6 +64,10 @@ export class FileManager {
   }
 
   applyLoadedProject(proj, notify = true) {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
     this.project = proj;
     if (!this.project.comments) this.project.comments = [];
     if (!this.project.collaborators) this.project.collaborators = [];
@@ -87,6 +93,7 @@ export class FileManager {
 
   async initServerWorkspace(requestedProjectId = null, authToken = null, shareToken = '') {
     this.setCredentials(authToken, shareToken);
+    this.lastWorkspaceError = null;
     if (typeof fetch === 'undefined') return this.project;
 
     const targetId = requestedProjectId || (typeof localStorage !== 'undefined' ? localStorage.getItem(this.activeIdKey) : null);
@@ -104,6 +111,11 @@ export class FileManager {
             this.applyLoadedProject(data.project, true);
             return this.project;
           }
+        } else if (requestedProjectId && (res.status === 403 || res.status === 404)) {
+          const errData = await res.json().catch(() => ({}));
+          this.lastWorkspaceError = errData.error || (res.status === 403
+            ? 'Access denied to shared project. Sign in or check your share link token.'
+            : 'Requested project was not found.');
         }
       }
 
@@ -210,26 +222,39 @@ export class FileManager {
 
     if (typeof fetch === 'undefined' || !this.project.id) return;
 
+    const snapProject = JSON.parse(JSON.stringify(this.project));
+    const targetId = snapProject.id;
+
     const pushToServer = async () => {
+      if (this.project?.id !== targetId || this.isReadOnly()) return;
+      this.emit('onSaveStatus', 'Saving...');
       try {
-        const res = await fetch(`/api/projects/${encodeURIComponent(this.project.id)}`, {
+        const qs = this.shareToken ? `?token=${encodeURIComponent(this.shareToken)}` : '';
+        const res = await fetch(`/api/projects/${encodeURIComponent(targetId)}${qs}`, {
           method: 'PUT',
           headers: this.buildHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ ...this.project, _clientId: this.clientId })
+          body: JSON.stringify({ ...snapProject, _clientId: this.clientId })
         });
         if (res.ok) {
           const data = await res.json();
-          if (data.project?.shareToken) {
+          if (data.project?.shareToken && this.project?.id === targetId) {
             this.project.shareToken = data.project.shareToken;
           }
+          this.emit('onSaveStatus', 'Saved');
+        } else {
+          this.emit('onSaveStatus', res.status === 403 ? 'Read-Only' : 'Save failed');
         }
-      } catch {}
+      } catch {
+        this.emit('onSaveStatus', 'Offline (local)');
+      }
     };
 
     if (immediate) {
       if (this.saveTimer) clearTimeout(this.saveTimer);
+      this.saveTimer = null;
       pushToServer();
     } else {
+      this.emit('onSaveStatus', 'Saving...');
       if (this.saveTimer) clearTimeout(this.saveTimer);
       this.saveTimer = setTimeout(pushToServer, 450);
     }
@@ -248,6 +273,8 @@ export class FileManager {
       name: user?.name || 'Guest Author',
       email: user?.email || ''
     });
+    if (this.shareToken) params.set('token', this.shareToken);
+    if (this.authToken) params.set('authToken', this.authToken);
 
     const es = new EventSource(`/api/events?${params.toString()}`);
     this.eventSource = es;
@@ -345,28 +372,31 @@ export class FileManager {
   }
 
   loadTemplate(templateKey, persist = true) {
+    if (persist && this.isReadOnly()) {
+      throw new Error('Read-only project: cannot replace template.');
+    }
     const tmpl = TEMPLATES[templateKey] || TEMPLATES.quantum_prl;
-    const existingId = this.project?.id || ('proj_' + Date.now());
-    const existingOwner = this.project?.ownerName;
-    const existingShare = this.project?.shareToken;
-    const existingCollabs = this.project?.collaborators || [];
+    const prev = this.project || {};
 
     this.project = {
-      id: existingId,
+      id: prev.id || ('proj_' + Date.now()),
       name: tmpl.name,
       templateId: tmpl.id,
       engine: templateKey === 'bubt_thesis' ? 'xelatex' : 'pdflatex',
       mainFile: 'main.tex',
-      ownerName: existingOwner || 'Workspace Owner',
-      shareToken: existingShare,
-      collaborators: existingCollabs,
+      ownerId: prev.ownerId ?? null,
+      ownerName: prev.ownerName || 'Workspace Owner',
+      ownerEmail: prev.ownerEmail || '',
+      shareToken: prev.shareToken,
+      shareAccess: prev.shareAccess || 'edit',
+      collaborators: prev.collaborators || [],
       comments: [],
       history: [
         {
           id: 'snap_' + Date.now(),
           timestamp: Date.now(),
           title: `Loaded Template: ${tmpl.name}`,
-          author: existingOwner || 'Workspace Owner',
+          author: prev.ownerName || 'Workspace Owner',
           files: JSON.parse(JSON.stringify(tmpl.files))
         }
       ],
@@ -740,28 +770,60 @@ export class FileManager {
     const bibFiles = Object.entries(this.getFiles()).filter(([n]) => n.endsWith('.bib'));
     const entries = [];
 
+    const readField = (body, re) => {
+      const m = re.exec(body);
+      if (!m) return '';
+      let idx = m.index + m[0].length;
+      while (idx < body.length && /\s/.test(body[idx])) idx++;
+      const ch = body[idx];
+      if (ch === '{') {
+        let depth = 0, start = idx + 1;
+        for (let i = idx; i < body.length; i++) {
+          if (body[i] === '{') depth++;
+          else if (body[i] === '}') {
+            depth--;
+            if (depth === 0) return body.slice(start, i).replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+          }
+        }
+      } else if (ch === '"') {
+        let start = idx + 1;
+        for (let i = start; i < body.length; i++) {
+          if (body[i] === '"' && body[i - 1] !== '\\') return body.slice(start, i).replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+        }
+      } else {
+        const rest = body.slice(idx).match(/^([a-zA-Z0-9_:-]+)/);
+        return rest ? rest[1].trim() : '';
+      }
+      return '';
+    };
+
     for (const [, content] of bibFiles) {
       if (typeof content !== 'string') continue;
-      const entryRegex = /@(\w+)\s*\{\s*([^,]+),([\s\S]*?)(?=@\w+\s*\{|$)/g;
+      const headRe = /@(\w+)\s*\{\s*([^,\s]+)\s*,/g;
       let match;
-      while ((match = entryRegex.exec(content)) !== null) {
+      while ((match = headRe.exec(content)) !== null) {
         const type = match[1].toLowerCase();
         const key = match[2].trim();
-        const body = match[3];
-
-        const titleMatch = body.match(/title\s*=\s*[\"{](.*?)[\"}],?/i);
-        const authorMatch = body.match(/author\s*=\s*[\"{](.*?)[\"}],?/i);
-        const yearMatch = body.match(/year\s*=\s*[\"{]?(.*?)[\"}],?/i);
-        const journalMatch = body.match(/(?:journal|booktitle)\s*=\s*[\"{](.*?)[\"}],?/i);
+        let idx = content.indexOf('{', match.index);
+        let depth = 0, end = content.length;
+        for (; idx < content.length; idx++) {
+          if (content[idx] === '{') depth++;
+          else if (content[idx] === '}') {
+            depth--;
+            if (depth === 0) { end = idx; break; }
+          }
+        }
+        const body = content.slice(match.index + match[0].length, end);
 
         entries.push({
           type,
           key,
-          title: titleMatch ? titleMatch[1].trim() : 'No title',
-          author: authorMatch ? authorMatch[1].trim() : 'Unknown author',
-          year: yearMatch ? yearMatch[1].trim() : '',
-          journal: journalMatch ? journalMatch[1].trim() : ''
+          title: readField(body, /(?:^|[\s,])title\s*=\s*/i) || 'No title',
+          author: readField(body, /(?:^|[\s,])author\s*=\s*/i) || 'Unknown author',
+          year: readField(body, /(?:^|[\s,])year\s*=\s*/i),
+          journal: readField(body, /(?:^|[\s,])(?:journal|booktitle|publisher)\s*=\s*/i)
         });
+        headRe.lastIndex = end + 1;
       }
     }
     return entries;
@@ -790,12 +852,14 @@ export class FileManager {
     return tex
       .split('\n')
       .map(line => {
-        // Remove unescaped % comments
+        // Count consecutive backslashes before % (even backslashes means real comment)
         let out = '';
+        let bsCount = 0;
         for (let i = 0; i < line.length; i++) {
-          if (line[i] === '%' && (i === 0 || line[i - 1] !== '\\')) {
+          if (line[i] === '%' && (bsCount % 2 === 0)) {
             break;
           }
+          bsCount = line[i] === '\\' ? bsCount + 1 : 0;
           out += line[i];
         }
         return out.replace(/\s+$/, '');
@@ -930,7 +994,7 @@ export class FileManager {
 
   // --- Version History / Snapshots ---
   createSnapshot(title = 'Manual Snapshot', authorName = 'Workspace Owner') {
-    if (!this.project) return null;
+    if (!this.project || this.isReadOnly()) return null;
     if (!this.project.history) this.project.history = [];
     const snapshot = {
       id: 'snap_' + Date.now(),
@@ -954,7 +1018,7 @@ export class FileManager {
   }
 
   restoreSnapshot(id, authorName = 'Workspace Owner') {
-    if (!this.project?.history) return false;
+    if (!this.project?.history || this.isReadOnly()) return false;
     const snap = this.project.history.find(s => s.id === id);
     if (!snap) return false;
     this.createSnapshot('Checkpoint before Restore', authorName);
@@ -972,7 +1036,7 @@ export class FileManager {
   }
 
   addReviewComment(file, line, author, text) {
-    if (!this.project) return null;
+    if (!this.project || this.isReadOnly()) return null;
     if (!this.project.comments) this.project.comments = [];
     const comment = {
       id: 'c_' + Date.now(),
@@ -989,7 +1053,7 @@ export class FileManager {
   }
 
   toggleResolveComment(id) {
-    if (!this.project?.comments) return;
+    if (!this.project?.comments || this.isReadOnly()) return;
     const c = this.project.comments.find(x => x.id === id);
     if (c) {
       c.resolved = !c.resolved;
@@ -998,7 +1062,7 @@ export class FileManager {
   }
 
   deleteReviewComment(id) {
-    if (!this.project?.comments) return;
+    if (!this.project?.comments || this.isReadOnly()) return;
     this.project.comments = this.project.comments.filter(x => x.id !== id);
     this.save(true);
   }

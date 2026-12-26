@@ -36,7 +36,7 @@ export function resolveInsideDir(baseDir, unsafePath) {
   return resolvedTarget;
 }
 
-export function parseSyncTexFile(synctexPath) {
+export function parseSyncTexFile(synctexPath, mainDir = '') {
   const blocks = [];
   try {
     const content = synctexPath.endsWith('.gz')
@@ -50,7 +50,9 @@ export function parseSyncTexFile(synctexPath) {
     for (const line of lines) {
       const inputMatch = line.match(/^Input:(\d+):(.*)/);
       if (inputMatch) {
-        tagToFile[inputMatch[1]] = path.basename(inputMatch[2]);
+        const rawPath = inputMatch[2].trim().replace(/\\/g, '/');
+        const rel = mainDir ? path.relative(mainDir, rawPath).replace(/\\/g, '/') : rawPath;
+        tagToFile[inputMatch[1]] = rel.startsWith('..') ? path.basename(rawPath) : rel.replace(/^\.\//, '');
         continue;
       }
 
@@ -121,7 +123,7 @@ export function runTexCompile({ files = {}, engine = 'pdflatex', mainFile = 'mai
       const mainRel = path.relative(tmpDir, safeMainPath);
       const baseName = path.basename(mainRel, path.extname(mainRel));
       const mainDir = path.dirname(safeMainPath);
-      const texArgs = ['-synctex=1', '-interaction=nonstopmode', '-halt-on-error', path.basename(mainRel)];
+      const texArgs = ['-no-shell-escape', '-synctex=1', '-interaction=nonstopmode', '-halt-on-error', path.basename(mainRel)];
 
       const hasBib = Object.keys(files).some(f => f.endsWith('.bib')) ||
         Object.values(files).some(c => typeof c === 'string' && /\\(?:bibliography|addbibresource)\{/.test(c));
@@ -163,9 +165,9 @@ export function runTexCompile({ files = {}, engine = 'pdflatex', mainFile = 'mai
 
         let synctexBlocks = [];
         if (fs.existsSync(synctexGzPath)) {
-          synctexBlocks = parseSyncTexFile(synctexGzPath);
+          synctexBlocks = parseSyncTexFile(synctexGzPath, mainDir);
         } else if (fs.existsSync(synctexPlainPath)) {
-          synctexBlocks = parseSyncTexFile(synctexPlainPath);
+          synctexBlocks = parseSyncTexFile(synctexPlainPath, mainDir);
         }
 
         const pdfBase64 = pdfExists

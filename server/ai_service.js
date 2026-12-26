@@ -61,6 +61,7 @@ export async function runAiCompose({ action = 'custom', text = '', customPrompt 
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${resolvedKey}`
       },
+      signal: AbortSignal.timeout(25000),
       body: JSON.stringify({
         model: chosenModel,
         temperature: 0.35,
@@ -85,6 +86,7 @@ export async function runAiCompose({ action = 'custom', text = '', customPrompt 
   const resp = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(25000),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents: [{ role: 'user', parts: [{ text: userMessage }] }],

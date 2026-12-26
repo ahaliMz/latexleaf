@@ -144,8 +144,23 @@ export function buildManualBibtex({ type = 'article', key, author, title, venue,
 export function removeBibEntryByKey(bibContent, targetKey) {
   if (!bibContent || !targetKey) return bibContent;
   const escapedKey = targetKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`@\\w+\\s*\\{\\s*${escapedKey}\\s*,[\\s\\S]*?(?=@\\w+\\s*\\{|$)`, 'g');
-  return bibContent.replace(regex, '').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  const startRe = new RegExp(`@\\w+\\s*\\{\\s*${escapedKey}\\s*,`);
+  const match = startRe.exec(bibContent);
+  if (!match) return bibContent;
+  let idx = bibContent.indexOf('{', match.index);
+  let depth = 0;
+  for (; idx < bibContent.length; idx++) {
+    if (bibContent[idx] === '{') depth++;
+    else if (bibContent[idx] === '}') {
+      depth--;
+      if (depth === 0) {
+        idx++;
+        break;
+      }
+    }
+  }
+  const result = (bibContent.slice(0, match.index) + bibContent.slice(idx)).replace(/\n{3,}/g, '\n\n').trim();
+  return result ? result + '\n' : '';
 }
 
 export async function searchAcademicLiterature(query) {

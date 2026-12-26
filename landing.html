@@ -93,6 +93,13 @@
       display: flex;
       align-items: center;
       gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 900px) {
+      .landing-nav { padding: 0 16px; height: auto; min-height: 64px; flex-wrap: wrap; gap: 10px; padding-top: 10px; padding-bottom: 10px; }
+      .landing-nav-links { display: none; }
+      .preview-split-content { grid-template-columns: 1fr; height: auto; }
     }
 
     .btn-landing-ghost {
@@ -629,7 +636,7 @@
         </div>
       </div>
       <div class="preview-split-content">
-        <div class="preview-code-pane" id="previewCodePane" style="white-space:pre-wrap; overflow:auto; max-height:220px;"></div>
+        <div class="preview-code-pane" id="previewCodePane" style="white-space:pre-wrap; overflow:auto;"></div>
         <div class="preview-pdf-pane">
           <div class="preview-paper-page" id="previewPaperPane"></div>
         </div>
@@ -706,6 +713,7 @@
       <div class="auth-tabs">
         <button class="auth-tab active" id="tabLoginBtn">Sign In</button>
         <button class="auth-tab" id="tabSignupBtn">Create Account</button>
+        <button class="auth-tab" id="tabRecoverBtn">Recover</button>
       </div>
 
       <div class="auth-body">
@@ -739,7 +747,24 @@
             <label class="auth-label" for="signupPassword">Password</label>
             <input type="password" class="auth-input" id="signupPassword" placeholder="At least 6 characters" required />
           </div>
-          <button type="submit" class="auth-btn-submit" id="submitSignupBtn">Claim Free Account & Open Studio</button>
+          <button type="submit" class="auth-btn-submit" id="submitSignupBtn">Claim Free Account &amp; Open Studio</button>
+        </form>
+
+        <!-- Recover Form -->
+        <form id="recoverForm" style="display:none;">
+          <div class="auth-form-group">
+            <label class="auth-label" for="recoverEmail">Account Email</label>
+            <input type="email" class="auth-input" id="recoverEmail" placeholder="you@university.edu" required />
+          </div>
+          <div class="auth-form-group">
+            <label class="auth-label" for="recoverKey">Saved Recovery Key</label>
+            <input type="text" class="auth-input" id="recoverKey" placeholder="XXXX-XXXX-XXXX" required />
+          </div>
+          <div class="auth-form-group">
+            <label class="auth-label" for="recoverNewPassword">New Password (min 6 chars)</label>
+            <input type="password" class="auth-input" id="recoverNewPassword" minlength="6" placeholder="At least 6 characters" required />
+          </div>
+          <button type="submit" class="auth-btn-submit" id="submitRecoverBtn">Reset Password &amp; Open Studio</button>
         </form>
 
         <div class="auth-footer-help">
@@ -807,18 +832,26 @@
     const authModal = document.getElementById('authModal');
     const tabLogin = document.getElementById('tabLoginBtn');
     const tabSignup = document.getElementById('tabSignupBtn');
+    const tabRecover = document.getElementById('tabRecoverBtn');
     const loginForm = document.getElementById('loginForm');
     const signupForm = document.getElementById('signupForm');
+    const recoverForm = document.getElementById('recoverForm');
     const signupEmail = document.getElementById('signupEmail');
     const studentBadge = document.getElementById('studentDetectBadge');
 
+    function switchTab(which) {
+      [tabLogin, tabSignup, tabRecover].forEach(t => t?.classList.remove('active'));
+      if (loginForm) loginForm.style.display = which === 'login' ? 'block' : 'none';
+      if (signupForm) signupForm.style.display = which === 'signup' ? 'block' : 'none';
+      if (recoverForm) recoverForm.style.display = which === 'recover' ? 'block' : 'none';
+      if (which === 'login') tabLogin?.classList.add('active');
+      else if (which === 'signup') tabSignup?.classList.add('active');
+      else tabRecover?.classList.add('active');
+    }
+
     function openModal(isSignup = false) {
       authModal.classList.add('open');
-      if (isSignup) {
-        tabSignup.click();
-      } else {
-        tabLogin.click();
-      }
+      switchTab(isSignup ? 'signup' : 'login');
     }
 
     document.getElementById('navLoginBtn')?.addEventListener('click', () => openModal(false));
@@ -834,19 +867,9 @@
       if (e.target === authModal) authModal.classList.remove('open');
     });
 
-    tabLogin.addEventListener('click', () => {
-      tabLogin.classList.add('active');
-      tabSignup.classList.remove('active');
-      loginForm.style.display = 'block';
-      signupForm.style.display = 'none';
-    });
-
-    tabSignup.addEventListener('click', () => {
-      tabSignup.classList.add('active');
-      tabLogin.classList.remove('active');
-      loginForm.style.display = 'none';
-      signupForm.style.display = 'block';
-    });
+    tabLogin.addEventListener('click', () => switchTab('login'));
+    tabSignup.addEventListener('click', () => switchTab('signup'));
+    tabRecover?.addEventListener('click', () => switchTab('recover'));
 
     // Detect .edu or .ac. in signup email in real-time
     signupEmail.addEventListener('input', () => {
@@ -854,14 +877,14 @@
       studentBadge.classList.toggle('active', isEdu);
     });
 
-    // Render live session status in landing navbar
+    // Render live session status in landing navbar safely
     const renderLandingSession = (user) => {
       const actionsEl = document.getElementById('landingNavActions');
       if (!actionsEl) return;
       if (user) {
         actionsEl.innerHTML = `
           <span style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#cbd5e1; font-weight:600; padding:6px 12px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); border-radius:8px;">
-            ${user.isStudent ? '<i class="iconsax" icon-name="teacher" style="font-size:14px; color:#34d399;"></i>' : ''}${user.name} · ${user.tier || 'Account'}
+            ${user.isStudent ? '<i class="iconsax" icon-name="teacher" style="font-size:14px; color:#34d399;"></i>' : ''}${esc(user.name)} · ${esc(user.tier || 'Account')}
           </span>
           <a href="index.html" class="btn-landing-primary">Open Studio</a>
           <button class="btn-landing-ghost" id="navLogoutBtn">Sign Out</button>
@@ -908,6 +931,19 @@
         window.location.href = 'index.html';
       } else {
         showInlineError(signupForm, res.message);
+      }
+    });
+
+    recoverForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('recoverEmail').value;
+      const recoveryKey = document.getElementById('recoverKey').value;
+      const newPassword = document.getElementById('recoverNewPassword').value;
+      const res = await auth.recoverPassword({ email, recoveryKey, newPassword });
+      if (res.success) {
+        window.location.href = 'index.html';
+      } else {
+        showInlineError(recoverForm, res.message);
       }
     });
   </script>

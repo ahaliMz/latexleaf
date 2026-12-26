@@ -190,14 +190,21 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, result.success ? 200 : 400, result);
       }
 
-      // Real-Time SSE Collaboration Stream
+      // Real-Time SSE Collaboration Stream (requires valid project access)
       if (req.method === 'GET' && pathname === '/api/events') {
         const projectId = parsedUrl.searchParams.get('projectId');
         const clientId = parsedUrl.searchParams.get('clientId') || crypto.randomBytes(6).toString('hex');
-        const name = parsedUrl.searchParams.get('name') || 'Guest Author';
-        const email = parsedUrl.searchParams.get('email') || '';
+        const shareToken = parsedUrl.searchParams.get('token') || '';
+        const authTok = parsedUrl.searchParams.get('authToken') || getAuthToken(req);
+        const reqUser = getUserByToken(authTok);
+        const name = reqUser?.name || parsedUrl.searchParams.get('name') || 'Guest Author';
+        const email = reqUser?.email || parsedUrl.searchParams.get('email') || '';
 
         if (!projectId) return sendJson(res, 400, { error: 'projectId required' });
+        const project = getProject(projectId);
+        if (!project) return sendJson(res, 404, { error: 'Project not found' });
+        const accessRole = resolveProjectAccess(project, reqUser, shareToken);
+        if (!accessRole) return sendJson(res, 403, { error: 'Access denied to collaboration stream' });
 
         res.writeHead(200, {
           'Content-Type': 'text/event-stream',
@@ -229,19 +236,23 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      // Update Live Presence Cursor
+      // Update Live Presence Cursor (only active room members)
       if (req.method === 'POST' && pathname === '/api/presence') {
         const body = await readJsonBody(req);
         const room = sseRooms.get(body.projectId);
         if (room) {
+          let updated = false;
           for (const c of room) {
             if (c.clientId === body.clientId) {
               c.file = body.file || c.file;
               c.line = body.line || c.line;
               if (body.name) c.name = body.name;
+              updated = true;
             }
           }
-          broadcastToProject(body.projectId, 'presence', { members: getPresenceList(body.projectId) });
+          if (updated) {
+            broadcastToProject(body.projectId, 'presence', { members: getPresenceList(body.projectId) });
+          }
         }
         return sendJson(res, 200, { ok: true });
       }
@@ -286,10 +297,14 @@ const server = http.createServer(async (req, res) => {
           const body = await readJsonBody(req);
           const clientId = body._clientId || null;
           delete body._clientId;
-          // Only owners may modify shareAccess or collaborators list via PUT
+          // Prevent collaborators from escalating privileges or altering ownership/tokens
           if (accessRole !== 'owner') {
             delete body.shareAccess;
+            delete body.shareToken;
+            delete body.collaborators;
             delete body.ownerId;
+            delete body.ownerName;
+            delete body.ownerEmail;
           }
           const saved = saveProject({ ...body, id: projectId });
           broadcastToProject(projectId, 'project_updated', {
@@ -312,10 +327,18 @@ const server = http.createServer(async (req, res) => {
           const existing = getProject(projectId);
           if (!existing) return sendJson(res, 404, { error: 'Project not found' });
           const accessRole = resolveProjectAccess(existing, reqUser, shareToken);
-          if (accessRole !== 'owner') {
+          if (accessRole !== 'owner' && existing.ownerId) {
             return sendJson(res, 403, { error: 'Only the project owner can delete this project.' });
           }
+          if (!accessRole) return sendJson(res, 403, { error: 'Access denied.' });
           const deleted = deleteProject(projectId);
+          const room = sseRooms.get(projectId);
+          if (room) {
+            for (const c of room) {
+              try { c.res.end(); } catch {}
+            }
+            sseRooms.delete(projectId);
+          }
           return sendJson(res, deleted ? 200 : 404, { success: deleted });
         }
 
@@ -408,9 +431,9 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Prevent serving backend server source or private user data directory via static HTTP
+  // Prevent serving backend source code, server data directory, or git metadata via static HTTP
   const relFromRoot = path.relative(ROOT_DIR, resolvedPath).replace(/\\/g, '/');
-  if (relFromRoot.startsWith('server/data') || relFromRoot.startsWith('.git')) {
+  if (relFromRoot === 'serve.js' || relFromRoot.startsWith('server/') || relFromRoot.startsWith('.git')) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden');
     return;

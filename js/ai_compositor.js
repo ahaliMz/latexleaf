@@ -170,6 +170,7 @@ export class AICompositor {
       this.monaco.editor.setTheme(isDark ? 'vs-dark' : 'vs');
     }
 
+    const prevModel = this.diffEditor.getModel();
     const originalModel = this.monaco.editor.createModel(originalText, 'latex');
     const modifiedModel = this.monaco.editor.createModel(modifiedText, 'latex');
 
@@ -177,6 +178,11 @@ export class AICompositor {
       original: originalModel,
       modified: modifiedModel
     });
+
+    if (prevModel) {
+      try { prevModel.original?.dispose(); } catch {}
+      try { prevModel.modified?.dispose(); } catch {}
+    }
   }
 
   acceptDiff(modalOverlay) {

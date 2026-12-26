@@ -32,8 +32,12 @@ export class AuthService {
           this.currentUser = data.user || null;
           if (!this.currentUser) {
             this.token = null;
-            localStorage.removeItem(TOKEN_KEY);
           }
+          this.persistCache();
+          this.notify();
+        } else if (res.status === 401 || res.status === 403) {
+          this.token = null;
+          this.currentUser = null;
           this.persistCache();
           this.notify();
         }
@@ -44,16 +48,16 @@ export class AuthService {
   }
 
   isStudentEmail(email) {
-    if (!email) return false;
-    const lower = email.trim().toLowerCase();
+    if (!email || !email.includes('@')) return false;
+    const domain = email.trim().toLowerCase().split('@').pop() || '';
     return (
-      lower.endsWith('.edu') ||
-      lower.includes('.edu.') ||
-      lower.includes('.ac.') ||
-      lower.endsWith('.ac.uk') ||
-      lower.endsWith('.edu.bd') ||
-      lower.endsWith('.ac.in') ||
-      lower.endsWith('.edu.au')
+      domain.endsWith('.edu') ||
+      domain.includes('.edu.') ||
+      domain.includes('.ac.') ||
+      domain.endsWith('.ac.uk') ||
+      domain.endsWith('.edu.bd') ||
+      domain.endsWith('.ac.in') ||
+      domain.endsWith('.edu.au')
     );
   }
 
