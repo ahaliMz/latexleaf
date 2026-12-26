@@ -5152,3 +5152,41 @@ button, input, select, textarea {
 .iconsax.spinning {
   animation: flutterSpin 0.75s linear infinite;
 }
+
+/* Live Collaborator Cursors & Inline Review Gutter Markers */
+.remote-collab-line {
+  background: rgba(139, 92, 246, 0.12);
+  border-left: 2px solid #8b5cf6;
+}
+.remote-collab-glyph {
+  background: #8b5cf6;
+  border-radius: 50%;
+  width: 8px !important;
+  height: 8px !important;
+  margin-left: 4px;
+  margin-top: 6px;
+}
+.review-comment-line {
+  background: rgba(245, 158, 11, 0.10);
+}
+.review-comment-glyph {
+  background: #f59e0b;
+  border-radius: 3px;
+  width: 9px !important;
+  height: 9px !important;
+  margin-left: 4px;
+  margin-top: 5px;
+  cursor: pointer;
+}
+.read-only-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  font-size: 11px;
+  font-weight: 600;
+}

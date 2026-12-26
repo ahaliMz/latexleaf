@@ -59,7 +59,8 @@ function verifyPassword(password, storedHash) {
 
 function sanitizeUser(user) {
   if (!user) return null;
-  const { passwordHash, ...safe } = user;
+  const { passwordHash, recoveryHash, ...safe } = user;
+  safe.hasRecoveryKey = Boolean(recoveryHash);
   return safe;
 }
 
@@ -123,10 +124,17 @@ export function loginUser({ email, password }) {
   return { success: true, token, user: sanitizeUser(user) };
 }
 
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 function createSession(userId) {
   const sessions = readJson(SESSIONS_FILE, {});
+  const now = Date.now();
+  // Prune expired sessions
+  for (const [k, s] of Object.entries(sessions)) {
+    if (!s || (now - (s.createdAt || 0)) > SESSION_TTL_MS) delete sessions[k];
+  }
   const token = crypto.randomBytes(24).toString('hex');
-  sessions[token] = { userId, createdAt: Date.now() };
+  sessions[token] = { userId, createdAt: now };
   writeJsonAtomic(SESSIONS_FILE, sessions);
   return token;
 }
@@ -136,6 +144,11 @@ export function getUserByToken(token) {
   const sessions = readJson(SESSIONS_FILE, {});
   const session = sessions[token];
   if (!session) return null;
+  if ((Date.now() - (session.createdAt || 0)) > SESSION_TTL_MS) {
+    delete sessions[token];
+    writeJsonAtomic(SESSIONS_FILE, sessions);
+    return null;
+  }
   const users = readJson(USERS_FILE, []);
   return sanitizeUser(users.find(u => u.id === session.userId) || null);
 }
@@ -211,6 +224,46 @@ export function changeUserPassword(token, { currentPassword, newPassword }) {
   return { success: true, message: 'Password updated successfully.' };
 }
 
+export function generateRecoveryKey(token) {
+  if (!token) return { success: false, message: 'Authentication required.' };
+  const sessions = readJson(SESSIONS_FILE, {});
+  const session = sessions[token];
+  if (!session) return { success: false, message: 'Session expired. Please sign in again.' };
+
+  const users = readJson(USERS_FILE, []);
+  const user = users.find(u => u.id === session.userId);
+  if (!user) return { success: false, message: 'User account not found.' };
+
+  const rawCode = crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{1,4}/g).join('-');
+  user.recoveryHash = hashPassword(rawCode);
+  user.updatedAt = Date.now();
+  writeJsonAtomic(USERS_FILE, users);
+  return { success: true, recoveryKey: rawCode, user: sanitizeUser(user) };
+}
+
+export function recoverPasswordWithKey({ email, recoveryKey, newPassword }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanKey = String(recoveryKey || '').trim().toUpperCase();
+  if (!cleanEmail || !cleanKey) {
+    return { success: false, message: 'Email and Recovery Key are required.' };
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    return { success: false, message: 'New password must be at least 6 characters.' };
+  }
+
+  const users = readJson(USERS_FILE, []);
+  const user = users.find(u => u.email === cleanEmail);
+  if (!user || !user.recoveryHash || !verifyPassword(cleanKey, user.recoveryHash)) {
+    return { success: false, message: 'Invalid email or recovery key.' };
+  }
+
+  user.passwordHash = hashPassword(newPassword);
+  user.updatedAt = Date.now();
+  writeJsonAtomic(USERS_FILE, users);
+  const token = createSession(user.id);
+  return { success: true, token, user: sanitizeUser(user), message: 'Password reset and signed in.' };
+}
+
 // --- PROJECTS ---
 function getProjectPath(projectId) {
   const safeId = String(projectId || '').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -218,13 +271,19 @@ function getProjectPath(projectId) {
   return path.join(PROJECTS_DIR, `${safeId}.json`);
 }
 
-export function listProjects() {
+export function listProjects(user = null) {
   ensureDirs();
   const files = fs.readdirSync(PROJECTS_DIR).filter(f => f.endsWith('.json'));
   const summaries = [];
+  const userEmail = user?.email ? user.email.toLowerCase() : '';
   for (const f of files) {
     try {
       const p = JSON.parse(fs.readFileSync(path.join(PROJECTS_DIR, f), 'utf-8'));
+      const isOwned = !p.ownerId || (user && p.ownerId === user.id);
+      const isCollab = Boolean(userEmail && Array.isArray(p.collaborators) &&
+        p.collaborators.some(c => String(c.email || '').toLowerCase() === userEmail));
+      if (!isOwned && !isCollab) continue;
+
       summaries.push({
         id: p.id,
         name: p.name,
@@ -233,12 +292,31 @@ export function listProjects() {
         fileCount: Object.keys(p.files || {}).filter(k => !k.endsWith('.gitkeep')).length,
         updatedAt: p.updatedAt || p.createdAt || Date.now(),
         ownerName: p.ownerName || 'Workspace Owner',
-        collaboratorsCount: (p.collaborators || []).length
+        collaboratorsCount: (p.collaborators || []).length,
+        accessRole: isOwned ? 'owner' : (p.collaborators.find(c => String(c.email || '').toLowerCase() === userEmail)?.role || 'view')
       });
     } catch {}
   }
   summaries.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   return summaries;
+}
+
+export function resolveProjectAccess(project, user = null, shareToken = '') {
+  if (!project) return null;
+  if (user && project.ownerId && project.ownerId === user.id) return 'owner';
+
+  const userEmail = user?.email ? user.email.toLowerCase() : '';
+  if (userEmail && Array.isArray(project.collaborators)) {
+    const collab = project.collaborators.find(c => String(c.email || '').toLowerCase() === userEmail);
+    if (collab) return collab.role === 'view' ? 'view' : 'edit';
+  }
+
+  if (shareToken && project.shareToken && shareToken === project.shareToken) {
+    return project.shareAccess === 'view' ? 'view' : 'edit';
+  }
+
+  if (!project.ownerId) return 'owner';
+  return null;
 }
 
 export function getProject(projectId) {

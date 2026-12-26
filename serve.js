@@ -10,11 +10,14 @@ import {
   logoutToken,
   updateUserProfile,
   changeUserPassword,
+  generateRecoveryKey,
+  recoverPasswordWithKey,
   listProjects,
   getProject,
   saveProject,
   createProject,
-  deleteProject
+  deleteProject,
+  resolveProjectAccess
 } from './server/store.js';
 import { detectEngine, runTexCompile } from './server/tex_runner.js';
 import { runAiCompose } from './server/ai_service.js';
@@ -109,7 +112,7 @@ function getAuthToken(req) {
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Share-Token');
 
   if (req.method === 'OPTIONS') {
     res.writeHead(200);
@@ -166,6 +169,17 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'PUT' && pathname === '/api/auth/password') {
         const body = await readJsonBody(req);
         const result = changeUserPassword(getAuthToken(req), body);
+        return sendJson(res, result.success ? 200 : 400, result);
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/recovery-key') {
+        const result = generateRecoveryKey(getAuthToken(req));
+        return sendJson(res, result.success ? 200 : 401, result);
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/recover') {
+        const body = await readJsonBody(req);
+        const result = recoverPasswordWithKey(body);
         return sendJson(res, result.success ? 200 : 400, result);
       }
 
@@ -232,16 +246,17 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
 
-      // Projects List & Create
+      // Projects List & Create (user-scoped)
       if (req.method === 'GET' && pathname === '/api/projects') {
-        return sendJson(res, 200, { projects: listProjects() });
+        const user = getUserByToken(getAuthToken(req));
+        return sendJson(res, 200, { projects: listProjects(user) });
       }
 
       if (req.method === 'POST' && pathname === '/api/projects') {
         const body = await readJsonBody(req);
         const user = getUserByToken(getAuthToken(req));
         const project = createProject(body, user);
-        return sendJson(res, 201, { project });
+        return sendJson(res, 201, { project, accessRole: 'owner' });
       }
 
       // Project Item Routes: /api/projects/:id...
@@ -249,33 +264,57 @@ const server = http.createServer(async (req, res) => {
       if (projMatch) {
         const projectId = projMatch[1];
         const subRoute = projMatch[2] || '';
+        const reqUser = getUserByToken(getAuthToken(req));
+        const shareToken = parsedUrl.searchParams.get('token') || req.headers['x-share-token'] || '';
 
         if (req.method === 'GET' && !subRoute) {
           const project = getProject(projectId);
           if (!project) return sendJson(res, 404, { error: 'Project not found' });
-          return sendJson(res, 200, { project, presence: getPresenceList(projectId) });
+          const accessRole = resolveProjectAccess(project, reqUser, shareToken);
+          if (!accessRole) return sendJson(res, 403, { error: 'Access denied. Sign in or use a valid share link.' });
+          return sendJson(res, 200, { project, accessRole, presence: getPresenceList(projectId) });
         }
 
         if (req.method === 'PUT' && !subRoute) {
+          const existing = getProject(projectId);
+          if (!existing) return sendJson(res, 404, { error: 'Project not found' });
+          const accessRole = resolveProjectAccess(existing, reqUser, shareToken);
+          if (!accessRole || accessRole === 'view') {
+            return sendJson(res, 403, { error: 'Read-only access: saving modifications is disabled.' });
+          }
+
           const body = await readJsonBody(req);
           const clientId = body._clientId || null;
           delete body._clientId;
+          // Only owners may modify shareAccess or collaborators list via PUT
+          if (accessRole !== 'owner') {
+            delete body.shareAccess;
+            delete body.ownerId;
+          }
           const saved = saveProject({ ...body, id: projectId });
           broadcastToProject(projectId, 'project_updated', {
             projectId,
+            clientId,
             updatedAt: saved.updatedAt,
             files: saved.files,
             name: saved.name,
             engine: saved.engine,
             mainFile: saved.mainFile,
+            shareAccess: saved.shareAccess,
             comments: saved.comments,
             history: saved.history,
             collaborators: saved.collaborators
           }, clientId);
-          return sendJson(res, 200, { project: saved });
+          return sendJson(res, 200, { project: saved, accessRole });
         }
 
         if (req.method === 'DELETE' && !subRoute) {
+          const existing = getProject(projectId);
+          if (!existing) return sendJson(res, 404, { error: 'Project not found' });
+          const accessRole = resolveProjectAccess(existing, reqUser, shareToken);
+          if (accessRole !== 'owner') {
+            return sendJson(res, 403, { error: 'Only the project owner can delete this project.' });
+          }
           const deleted = deleteProject(projectId);
           return sendJson(res, deleted ? 200 : 404, { success: deleted });
         }
@@ -284,6 +323,10 @@ const server = http.createServer(async (req, res) => {
           const body = await readJsonBody(req);
           const project = getProject(projectId);
           if (!project) return sendJson(res, 404, { error: 'Project not found' });
+          const accessRole = resolveProjectAccess(project, reqUser, shareToken);
+          if (accessRole !== 'owner' && accessRole !== 'edit') {
+            return sendJson(res, 403, { error: 'Permission denied to manage collaborators.' });
+          }
 
           const email = String(body.email || '').trim().toLowerCase();
           if (!email || !email.includes('@')) return sendJson(res, 400, { error: 'Valid email is required' });
@@ -311,6 +354,10 @@ const server = http.createServer(async (req, res) => {
           const collabEmail = decodeURIComponent(subRoute.slice('collaborators/'.length)).toLowerCase();
           const project = getProject(projectId);
           if (!project) return sendJson(res, 404, { error: 'Project not found' });
+          const accessRole = resolveProjectAccess(project, reqUser, shareToken);
+          if (accessRole !== 'owner' && accessRole !== 'edit') {
+            return sendJson(res, 403, { error: 'Permission denied to remove collaborators.' });
+          }
           const collaborators = (project.collaborators || []).filter(c => c.email.toLowerCase() !== collabEmail);
           const saved = saveProject({ ...project, collaborators });
           broadcastToProject(projectId, 'collaborators_updated', { collaborators: saved.collaborators });

@@ -8,6 +8,8 @@ export class MonacoEditorManager {
     this.activeModel = null;
     this.models = new Map(); // path -> ITextModel
     this.decorations = [];
+    this.remoteDecorations = [];
+    this.reviewDecorations = [];
     this.options = options;
     this.onForwardJump = options.onForwardJump || (() => { });
     this.onChange = options.onChange || (() => { });
@@ -414,6 +416,74 @@ export class MonacoEditorManager {
 
     this.editor.setModel(model);
     this.editor.focus();
+  }
+
+  applyRemoteContent(path, newContent) {
+    if (!this.monaco || !this.editor || typeof newContent !== 'string') return;
+    let model = this.models.get(path);
+    if (!model || model.isDisposed()) return;
+    if (model.getValue() === newContent) return;
+
+    const isActive = path === this.currentPath;
+    const savedPos = isActive ? this.editor.getPosition() : null;
+    const savedScroll = isActive ? this.editor.getScrollTop() : null;
+
+    model.pushEditOperations([], [{
+      range: model.getFullModelRange(),
+      text: newContent
+    }], () => null);
+
+    if (isActive && savedPos) {
+      this.editor.setPosition(savedPos);
+      if (typeof savedScroll === 'number') this.editor.setScrollTop(savedScroll);
+    }
+  }
+
+  renderRemoteCursors(members = [], selfClientId = '') {
+    if (!this.editor || !this.monaco || !this.currentPath) return;
+    const remote = members.filter(m =>
+      m.clientId !== selfClientId &&
+      m.file === this.currentPath &&
+      Number.isFinite(Number(m.line))
+    );
+    const decs = remote.map(m => {
+      const line = Math.max(1, parseInt(m.line, 10) || 1);
+      return {
+        range: new this.monaco.Range(line, 1, line, 1),
+        options: {
+          isWholeLine: true,
+          className: 'remote-collab-line',
+          glyphMarginClassName: 'remote-collab-glyph',
+          hoverMessage: { value: `**${m.name || 'Collaborator'}** is viewing line ${line}` }
+        }
+      };
+    });
+    this.remoteDecorations = this.editor.deltaDecorations(this.remoteDecorations, decs);
+  }
+
+  renderReviewMarkers(comments = []) {
+    if (!this.editor || !this.monaco || !this.currentPath) return;
+    const activeComments = (comments || []).filter(c => !c.resolved && c.file === this.currentPath);
+    const decs = activeComments.map(c => {
+      const line = Math.max(1, parseInt(c.line, 10) || 1);
+      return {
+        range: new this.monaco.Range(line, 1, line, 1),
+        options: {
+          isWholeLine: true,
+          className: 'review-comment-line',
+          glyphMarginClassName: 'review-comment-glyph',
+          glyphMarginHoverMessage: { value: `**Review (${c.author})**: ${c.text}` },
+          hoverMessage: { value: `**Review (${c.author})**: ${c.text}` }
+        }
+      };
+    });
+    this.reviewDecorations = this.editor.deltaDecorations(this.reviewDecorations, decs);
+  }
+
+  setReadOnly(flag) {
+    if (this.editor) {
+      this.editor.updateOptions({ readOnly: Boolean(flag) });
+    }
   }
 
   clearModels() {

@@ -613,46 +613,25 @@
       </button>
     </div>
 
-    <!-- Studio Mockup Preview Frame -->
+    <!-- Live Template Preview Frame -->
     <div class="studio-preview-frame">
-      <div class="preview-browser-bar">
-        <div class="browser-dot red"></div>
-        <div class="browser-dot yellow"></div>
-        <div class="browser-dot green"></div>
-        <div class="browser-url-pill">latexleaf.local / studio / Quantum-Error-Correction.tex</div>
+      <div class="preview-browser-bar" style="justify-content:space-between;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <div class="browser-dot red"></div>
+          <div class="browser-dot yellow"></div>
+          <div class="browser-dot green"></div>
+          <div class="browser-url-pill" id="previewFileUrl">latexleaf.local / quantum_prl / main.tex</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn-landing-ghost" data-preview-tmpl="quantum_prl" style="padding:3px 10px; font-size:11px;">PRL Paper</button>
+          <button type="button" class="btn-landing-ghost" data-preview-tmpl="ieee_conference" style="padding:3px 10px; font-size:11px;">IEEE Conf</button>
+          <button type="button" class="btn-landing-ghost" data-preview-tmpl="bubt_thesis" style="padding:3px 10px; font-size:11px;">BUBT Thesis</button>
+        </div>
       </div>
       <div class="preview-split-content">
-        <div class="preview-code-pane">
-          <span class="comm">% Surface Code Anisotropic Biased Noise Thresholds</span><br />
-          <span class="cmd">\documentclass</span>[aps,prl,twocolumn]{<span class="kw">revtex4-2</span>}<br />
-          <span class="cmd">\usepackage</span>{<span class="kw">amsmath</span>, <span class="kw">amssymb</span>}<br /><br />
-          <span class="cmd">\begin</span>{<span class="kw">document</span>}<br />
-          <span class="cmd">\title</span>{Fault-Tolerant Quantum Memory via Surface Codes}<br />
-          <span class="cmd">\author</span>{E. R. Thorne \and S. V. Chen}<br />
-          <span class="cmd">\maketitle</span><br /><br />
-          We formulate the perturbed Hamiltonian on lattice <span class="math">$\mathcal{S}$</span>:<br />
-          <span class="cmd">\begin</span>{<span class="kw">equation</span>}<br />
-          &nbsp;&nbsp;H = - J_e \sum A_s - J_m \sum B_p + \lambda \sum Z_j<br />
-          <span class="cmd">\end</span>{<span class="kw">equation</span>}
-        </div>
+        <div class="preview-code-pane" id="previewCodePane" style="white-space:pre-wrap; overflow:auto; max-height:220px;"></div>
         <div class="preview-pdf-pane">
-          <div class="preview-paper-page">
-            <div style="font-size:7px; font-weight:700; border-bottom:1px solid #000; padding-bottom:2px; margin-bottom:6px;">
-              PHYSICAL REVIEW LETTERS 132, 080401 (2024)
-            </div>
-            <div style="font-size:10px; font-weight:bold; margin-bottom:4px; text-align:center;">
-              Fault-Tolerant Quantum Memory via Surface Codes with Anisotropic Noise
-            </div>
-            <div style="font-size:7px; text-align:center; color:#444; margin-bottom:6px;">
-              E. R. Thorne, M. K. Al-Hassan, and S. V. Chen — Stanford University & Oxford
-            </div>
-            <div style="font-size:7.5px; border-left:2px solid #10b981; padding-left:4px; background:#f8fafc; margin-bottom:6px;">
-              <strong>Abstract.</strong> We demonstrate an architecture for fault-tolerant error correction reaching a stable threshold of $p_{\mathrm{th}} \approx 4.8\%$.
-            </div>
-            <div style="font-size:7px; column-count:2; column-gap:8px;">
-              Surface codes represent the leading candidate for physical realization due to their 2D nearest-neighbor coupling requirements. Under tailored gauge degrees of freedom, planar matching graphs determine the error syndrome.
-            </div>
-          </div>
+          <div class="preview-paper-page" id="previewPaperPane"></div>
         </div>
       </div>
     </div>
@@ -767,8 +746,8 @@
           <p style="margin:8px 0 0;">
             Just trying it out? <a href="index.html" style="font-weight:700; color:#10b981;">Open Studio as Guest &rarr;</a>
           </p>
-          <p style="margin:4px 0 0; font-size:11px; color:#64748b;">
-            <a href="#" id="closeAuthModalBtn">Close window</a>
+          <p style="margin:6px 0 0;">
+            <button type="button" id="closeAuthModalBtn" style="background:none; border:none; font-size:11px; color:#94a3b8; cursor:pointer; text-decoration:underline;">Close window</button>
           </p>
         </div>
       </div>
@@ -777,17 +756,53 @@
 
   <!-- Footer -->
   <footer class="landing-footer">
-    <div>Latexleaf &copy; 2026 — Built with Passion for Scientific Researchers & Academic Writers worldwide.</div>
+    <div>Latexleaf &copy; 2026 — Collaborative LaTeX Academic Studio</div>
     <div style="margin-top:6px; font-size:12px; color:#475569;">
-      100% Free for University Students using educational emails (.edu, .ac.*). Firebase Auth ready.
+      100% Free for University Students using educational emails (.edu, .ac.*, .edu.bd).
     </div>
   </footer>
 
   <!-- Landing Interaction Script -->
   <script type="module">
     import { AuthService } from './js/auth_service.js';
+    import { TEMPLATES } from './js/templates.js';
 
     const auth = new AuthService();
+
+    // Hydrate interactive template preview from real js/templates.js
+    const previewUrl = document.getElementById('previewFileUrl');
+    const previewCode = document.getElementById('previewCodePane');
+    const previewPaper = document.getElementById('previewPaperPane');
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const renderTemplatePreview = (key) => {
+      const tmpl = TEMPLATES[key] || TEMPLATES.quantum_prl;
+      const entry = tmpl.activeFile || 'main.tex';
+      const tex = tmpl.files?.[entry] || tmpl.files?.['main.tex'] || '';
+      const mainTex = tmpl.files?.['main.tex'] || tex;
+      if (previewUrl) previewUrl.textContent = `latexleaf.local / ${tmpl.id} / ${entry}`;
+      if (previewCode) previewCode.textContent = tex.split('\n').slice(0, 16).join('\n');
+      const titleM = mainTex.match(/\\title\{([^}]+)\}/s);
+      const absM = mainTex.match(/\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}/);
+      const titleText = (titleM ? titleM[1] : tmpl.name).replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').replace(/[{}]/g, '').trim();
+      const absText = (absM ? absM[1] : 'Modular multi-file LaTeX manuscript ready to compile in studio.').replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').replace(/[{}]/g, '').trim();
+      if (previewPaper) {
+        previewPaper.innerHTML = `
+          <div style="font-size:7px; font-weight:700; border-bottom:1px solid #000; padding-bottom:2px; margin-bottom:6px;">${esc(tmpl.name.toUpperCase())}</div>
+          <div style="font-size:10px; font-weight:bold; margin-bottom:6px; text-align:center;">${esc(titleText)}</div>
+          <div style="font-size:7.5px; border-left:2px solid #10b981; padding-left:4px; background:#f8fafc; margin-bottom:6px;">
+            <strong>Overview.</strong> ${esc(absText.slice(0, 240))}
+          </div>
+          <div style="font-size:7px; color:#334155;">Files in template: ${Object.keys(tmpl.files || {}).length} (${Object.keys(tmpl.files || {}).slice(0, 4).map(esc).join(', ')})</div>
+        `;
+      }
+      document.querySelectorAll('[data-preview-tmpl]').forEach(b => {
+        b.style.borderColor = b.dataset.previewTmpl === key ? '#10b981' : '';
+      });
+    };
+    document.querySelectorAll('[data-preview-tmpl]').forEach(btn => {
+      btn.addEventListener('click', () => renderTemplatePreview(btn.dataset.previewTmpl));
+    });
+    renderTemplatePreview('quantum_prl');
 
     const authModal = document.getElementById('authModal');
     const tabLogin = document.getElementById('tabLoginBtn');

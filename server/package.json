@@ -1,11 +1,11 @@
 {
-  "name": "latexleaf-compiler-server",
+  "name": "latexleaf-server",
   "version": "1.0.0",
-  "description": "Latexleaf TeX Live Compilation Pipeline & SyncTeX Parser Service",
-  "main": "compiler_server.js",
+  "description": "Latexleaf Persistent Store, Auth, SSE Collaboration, Academic Lookup, AI & TeX Runner Modules",
+  "main": "../serve.js",
   "type": "module",
   "scripts": {
-    "start": "node compiler_server.js"
+    "start": "node ../serve.js"
   },
   "keywords": ["latex", "synctex", "compiler", "overleaf", "latexleaf"],
   "author": "Latexleaf Team",

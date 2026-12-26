@@ -12,6 +12,10 @@ export class FileManager {
     this.openTabs = ['main.tex'];
     this.saveTimer = null;
     this.eventSource = null;
+    this.authToken = null;
+    this.shareToken = '';
+    this.accessRole = 'owner';
+    this.lastLocalEditAt = 0;
     this.listeners = {
       onFileChanged: [],
       onTreeChanged: [],
@@ -20,6 +24,24 @@ export class FileManager {
     };
 
     this.initLocalFallback();
+  }
+
+  setCredentials(authToken = null, shareToken = '') {
+    this.authToken = authToken || null;
+    if (shareToken !== undefined && shareToken !== null) {
+      this.shareToken = shareToken;
+    }
+  }
+
+  isReadOnly() {
+    return this.accessRole === 'view';
+  }
+
+  buildHeaders(extra = {}) {
+    const h = { ...extra };
+    if (this.authToken) h.Authorization = `Bearer ${this.authToken}`;
+    if (this.shareToken) h['X-Share-Token'] = this.shareToken;
+    return h;
   }
 
   initLocalFallback() {
@@ -63,32 +85,38 @@ export class FileManager {
     if (notify) this.notifyAll();
   }
 
-  async initServerWorkspace(requestedProjectId = null, authToken = null) {
+  async initServerWorkspace(requestedProjectId = null, authToken = null, shareToken = '') {
+    this.setCredentials(authToken, shareToken);
     if (typeof fetch === 'undefined') return this.project;
 
     const targetId = requestedProjectId || (typeof localStorage !== 'undefined' ? localStorage.getItem(this.activeIdKey) : null);
 
     try {
       if (targetId) {
-        const res = await fetch(`/api/projects/${encodeURIComponent(targetId)}`);
+        const qs = this.shareToken ? `?token=${encodeURIComponent(this.shareToken)}` : '';
+        const res = await fetch(`/api/projects/${encodeURIComponent(targetId)}${qs}`, {
+          headers: this.buildHeaders()
+        });
         if (res.ok) {
           const data = await res.json();
           if (data.project) {
+            this.accessRole = data.accessRole || 'owner';
             this.applyLoadedProject(data.project, true);
             return this.project;
           }
         }
       }
 
-      const listRes = await fetch('/api/projects');
+      const listRes = await fetch('/api/projects', { headers: this.buildHeaders() });
       if (listRes.ok) {
         const listData = await listRes.json();
         if (Array.isArray(listData.projects) && listData.projects.length > 0) {
           const firstId = listData.projects[0].id;
-          const getRes = await fetch(`/api/projects/${encodeURIComponent(firstId)}`);
+          const getRes = await fetch(`/api/projects/${encodeURIComponent(firstId)}`, { headers: this.buildHeaders() });
           if (getRes.ok) {
             const getData = await getRes.json();
             if (getData.project) {
+              this.accessRole = getData.accessRole || 'owner';
               this.applyLoadedProject(getData.project, true);
               return this.project;
             }
@@ -113,22 +141,22 @@ export class FileManager {
   }
 
   async listProjects() {
-    const res = await fetch('/api/projects');
+    const res = await fetch('/api/projects', { headers: this.buildHeaders() });
     if (!res.ok) throw new Error('Failed to load projects');
     const data = await res.json();
     return data.projects || [];
   }
 
   async createProjectOnServer(payload, authToken = null) {
-    const headers = { 'Content-Type': 'application/json' };
-    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    if (authToken) this.authToken = authToken;
     const res = await fetch('/api/projects', {
       method: 'POST',
-      headers,
+      headers: this.buildHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
     if (!res.ok) throw new Error('Failed to create project');
     const data = await res.json();
+    this.accessRole = data.accessRole || 'owner';
     this.applyLoadedProject(data.project, true);
     return data.project;
   }
@@ -146,21 +174,29 @@ export class FileManager {
   }
 
   async switchProject(projectId) {
-    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
-    if (!res.ok) throw new Error('Project not found');
+    const qs = this.shareToken ? `?token=${encodeURIComponent(this.shareToken)}` : '';
+    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}${qs}`, {
+      headers: this.buildHeaders()
+    });
     const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Project not found');
+    this.accessRole = data.accessRole || 'owner';
     this.applyLoadedProject(data.project, true);
     return data.project;
   }
 
   async deleteProjectOnServer(projectId) {
-    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error('Failed to delete project');
+    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: 'DELETE',
+      headers: this.buildHeaders()
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to delete project');
     return true;
   }
 
   save(immediate = false) {
-    if (!this.project) return;
+    if (!this.project || this.isReadOnly()) return;
     this.project.activeFile = this.activeFile;
     this.project.openTabs = this.openTabs;
     this.project.updatedAt = Date.now();
@@ -178,7 +214,7 @@ export class FileManager {
       try {
         const res = await fetch(`/api/projects/${encodeURIComponent(this.project.id)}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: this.buildHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ ...this.project, _clientId: this.clientId })
         });
         if (res.ok) {
@@ -226,15 +262,34 @@ export class FileManager {
     es.addEventListener('project_updated', (e) => {
       try {
         const data = JSON.parse(e.data);
-        if (data.projectId === this.project?.id) {
-          this.project.files = data.files || this.project.files;
+        if (data.projectId === this.project?.id && data.clientId !== this.clientId) {
+          const remoteFiles = data.files || {};
+          const localFiles = this.project.files || {};
+          const editingActiveRecently = (Date.now() - this.lastLocalEditAt) < 900;
+          const changedPaths = [];
+
+          for (const [k, v] of Object.entries(remoteFiles)) {
+            if (k === this.activeFile && editingActiveRecently) continue;
+            if (localFiles[k] !== v) {
+              localFiles[k] = v;
+              changedPaths.push(k);
+            }
+          }
+          for (const k of Object.keys(localFiles)) {
+            if (!(k in remoteFiles) && !(k === this.activeFile && editingActiveRecently)) {
+              delete localFiles[k];
+              changedPaths.push(k);
+            }
+          }
+
           this.project.name = data.name || this.project.name;
           this.project.engine = data.engine || this.project.engine;
           this.project.mainFile = data.mainFile || this.project.mainFile;
+          if (data.shareAccess) this.project.shareAccess = data.shareAccess;
           this.project.comments = data.comments || this.project.comments;
           this.project.history = data.history || this.project.history;
           this.project.collaborators = data.collaborators || this.project.collaborators;
-          if (onRemoteUpdate) onRemoteUpdate(data);
+          if (onRemoteUpdate) onRemoteUpdate({ ...data, changedPaths });
         }
       } catch {}
     });
@@ -266,7 +321,7 @@ export class FileManager {
     if (!this.project?.id) throw new Error('No active project');
     const res = await fetch(`/api/projects/${encodeURIComponent(this.project.id)}/collaborators`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.buildHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ email, role })
     });
     const data = await res.json();
@@ -279,7 +334,8 @@ export class FileManager {
   async removeCollaborator(email) {
     if (!this.project?.id) throw new Error('No active project');
     const res = await fetch(`/api/projects/${encodeURIComponent(this.project.id)}/collaborators/${encodeURIComponent(email)}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: this.buildHeaders()
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to remove collaborator');
@@ -334,13 +390,15 @@ export class FileManager {
   }
 
   setFileContent(path, content, skipSave = false) {
-    if (!this.project?.files) return;
+    if (!this.project?.files || this.isReadOnly()) return;
+    this.lastLocalEditAt = Date.now();
     this.project.files[path] = content;
     if (!skipSave) this.save();
     this.emit('onFileChanged', { path, content });
   }
 
   addFile(rawPath, content = null) {
+    if (this.isReadOnly()) throw new Error('Read-only project: cannot add files.');
     if (!this.project?.files) return;
     let filePath = rawPath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
     if (!filePath) return;
@@ -366,6 +424,7 @@ export class FileManager {
   }
 
   addFolder(folderName) {
+    if (this.isReadOnly()) throw new Error('Read-only project: cannot add folders.');
     const folder = folderName.trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
     if (!folder) return;
     const marker = `${folder}/.gitkeep`;
@@ -376,7 +435,69 @@ export class FileManager {
     }
   }
 
+  renameFolder(oldFolder, newFolder) {
+    if (this.isReadOnly()) throw new Error('Read-only project: cannot rename folders.');
+    const cleanOld = String(oldFolder || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const cleanNew = String(newFolder || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!cleanOld || !cleanNew || cleanOld === cleanNew) return [];
+
+    const prefix = `${cleanOld}/`;
+    const renamedPairs = [];
+    for (const key of Object.keys(this.project.files || {})) {
+      if (key.startsWith(prefix)) {
+        const nextKey = `${cleanNew}/${key.slice(prefix.length)}`;
+        if (nextKey in this.project.files) {
+          throw new Error(`Target file "${nextKey}" already exists.`);
+        }
+        renamedPairs.push([key, nextKey]);
+      }
+    }
+
+    for (const [oldPath, newPath] of renamedPairs) {
+      this.project.files[newPath] = this.project.files[oldPath];
+      delete this.project.files[oldPath];
+      const tabIdx = this.openTabs.indexOf(oldPath);
+      if (tabIdx !== -1) this.openTabs[tabIdx] = newPath;
+      if (this.activeFile === oldPath) this.activeFile = newPath;
+      if (this.project.mainFile === oldPath) this.project.mainFile = newPath;
+    }
+
+    this.save(true);
+    this.notifyAll();
+    return renamedPairs;
+  }
+
+  deleteFolder(folderName) {
+    if (this.isReadOnly()) throw new Error('Read-only project: cannot delete folders.');
+    const cleanFolder = String(folderName || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!cleanFolder) return [];
+    const prefix = `${cleanFolder}/`;
+    const mainDoc = this.project.mainFile || 'main.tex';
+    if (mainDoc.startsWith(prefix)) {
+      throw new Error(`Cannot delete folder containing main document "${mainDoc}".`);
+    }
+
+    const deletedPaths = [];
+    for (const key of Object.keys(this.project.files || {})) {
+      if (key.startsWith(prefix)) {
+        delete this.project.files[key];
+        deletedPaths.push(key);
+      }
+    }
+
+    this.openTabs = this.openTabs.filter(t => !deletedPaths.includes(t));
+    if (deletedPaths.includes(this.activeFile) || this.openTabs.length === 0) {
+      this.activeFile = this.openTabs[0] || mainDoc;
+      if (!this.openTabs.includes(this.activeFile)) this.openTabs.unshift(this.activeFile);
+    }
+
+    this.save(true);
+    this.notifyAll();
+    return deletedPaths;
+  }
+
   deleteFile(filePath) {
+    if (this.isReadOnly()) throw new Error('Read-only project: cannot delete files.');
     if (!this.project?.files || !(filePath in this.project.files)) return;
     if (filePath === (this.project.mainFile || 'main.tex')) {
       throw new Error(`Cannot delete main document "${filePath}"`);
@@ -388,6 +509,7 @@ export class FileManager {
   }
 
   renameFile(oldPath, newPath) {
+    if (this.isReadOnly()) throw new Error('Read-only project: cannot rename files.');
     if (!this.project?.files || !(oldPath in this.project.files)) return;
     const cleanNew = newPath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
     if (!cleanNew || cleanNew === oldPath) return;
@@ -409,9 +531,10 @@ export class FileManager {
     this.emit('onActiveFileChanged', { path: this.activeFile, content });
   }
 
-  async uploadFile(fileObj) {
-    const filename = fileObj.name;
-    const isText = /\.(tex|bib|sty|cls|txt|md|log)$/i.test(filename);
+  async uploadFile(fileObj, targetFolder = '') {
+    const cleanFolder = String(targetFolder || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const filename = cleanFolder ? `${cleanFolder}/${fileObj.name}` : fileObj.name;
+    const isText = /\.(tex|bib|sty|cls|txt|md|log)$/i.test(fileObj.name);
 
     if (isText) {
       const text = await fileObj.text();

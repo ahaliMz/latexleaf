@@ -44,17 +44,20 @@ class LatexleafApp {
     this.loadSettings();
     this.syncAiSettingsUi();
 
-    // Wait for auth check, then load server workspace (respecting ?project=<id> in URL)
+    // Wait for auth check, then load server workspace (respecting ?project=<id>&token=<shareToken> in URL)
     await this.auth.readyPromise;
     const urlParams = new URLSearchParams(window.location.search);
     const requestedProject = urlParams.get('project');
-    await this.fileManager.initServerWorkspace(requestedProject, this.auth.token);
+    const shareToken = urlParams.get('token') || '';
+    await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken);
 
     this.syncProjectTitleUi();
     this.renderAuthUi(this.auth.currentUser);
     this.auth.onAuthStateChanged((user) => {
+      this.fileManager.setCredentials(this.auth.token);
       this.renderAuthUi(user);
       this.connectProjectLiveSync();
+      this.syncAccessUi();
     });
 
     // Initialize Monaco Editor
@@ -78,13 +81,16 @@ class LatexleafApp {
         if (this.dom.zoomLevelDisplay) {
           this.dom.zoomLevelDisplay.textContent = `${Math.round(scale * 100)}%`;
         }
-      }
+      },
+      onError: (msg) => this.showToast(msg, 'error')
     });
 
     // Render initial workspace state
     this.renderFileTree();
     this.renderTabs();
     this.editor.openFile(this.fileManager.activeFile, this.fileManager.getFile(this.fileManager.activeFile));
+    this.editor.renderReviewMarkers(this.fileManager.getReviewComments());
+    this.syncAccessUi();
     this.updateWordCount();
     this.renderOutline();
     this.connectProjectLiveSync();
@@ -287,7 +293,19 @@ class LatexleafApp {
     const shareTitle = document.getElementById('shareModalTitle');
     if (shareTitle) shareTitle.textContent = `Share — ${name}`;
     this.setActiveEngine(proj.engine || 'pdflatex', false);
+    this.syncAccessUi();
     this.updateShareModalUi();
+  }
+
+  syncAccessUi() {
+    const readOnly = this.fileManager.isReadOnly();
+    this.editor?.setReadOnly(readOnly);
+    const badge = document.getElementById('readOnlyBadge');
+    if (badge) badge.style.display = readOnly ? 'inline-flex' : 'none';
+    if (this.dom.projectTitle) this.dom.projectTitle.disabled = readOnly;
+    if (this.dom.saveStatusText) {
+      this.dom.saveStatusText.textContent = readOnly ? 'Read-Only' : 'Saved';
+    }
   }
 
   connectProjectLiveSync() {
@@ -295,17 +313,19 @@ class LatexleafApp {
       onPresence: (members) => {
         this.onlineMembers = members || [];
         this.renderPresenceUi();
+        this.editor?.renderRemoteCursors(this.onlineMembers, this.fileManager.clientId);
       },
       onRemoteUpdate: (data) => {
-        // Sync incoming collaborator edits without overwriting active cursor unnecessarily
         this.renderFileTree();
         this.renderTabs();
-        const curFile = this.fileManager.activeFile;
-        if (this.editor && data.files && typeof data.files[curFile] === 'string') {
-          if (this.editor.getValue() !== data.files[curFile]) {
-            this.editor.openFile(curFile, data.files[curFile]);
+        const changed = Array.isArray(data.changedPaths) ? data.changedPaths : [this.fileManager.activeFile];
+        for (const p of changed) {
+          const updated = this.fileManager.getFile(p);
+          if (typeof updated === 'string') {
+            this.editor?.applyRemoteContent(p, updated);
           }
         }
+        this.editor?.renderReviewMarkers(this.fileManager.getReviewComments());
         this.updateWordCount();
         this.renderOutline();
         if (document.getElementById('reviewModal')?.classList.contains('open')) {
@@ -411,8 +431,20 @@ class LatexleafApp {
     const authModal = document.getElementById('authModal');
     const studioTabLogin = document.getElementById('studioTabLoginBtn');
     const studioTabSignup = document.getElementById('studioTabSignupBtn');
+    const studioTabRecover = document.getElementById('studioTabRecoverBtn');
     const studioLoginForm = document.getElementById('studioLoginForm');
     const studioSignupForm = document.getElementById('studioSignupForm');
+    const studioRecoverForm = document.getElementById('studioRecoverForm');
+
+    const switchStudioAuthTab = (which) => {
+      [studioTabLogin, studioTabSignup, studioTabRecover].forEach(b => b?.classList.remove('active'));
+      if (studioLoginForm) studioLoginForm.style.display = which === 'login' ? 'block' : 'none';
+      if (studioSignupForm) studioSignupForm.style.display = which === 'signup' ? 'block' : 'none';
+      if (studioRecoverForm) studioRecoverForm.style.display = which === 'recover' ? 'block' : 'none';
+      if (which === 'login') studioTabLogin?.classList.add('active');
+      else if (which === 'signup') studioTabSignup?.classList.add('active');
+      else studioTabRecover?.classList.add('active');
+    };
 
     document.getElementById('popoverAuthBtn')?.addEventListener('click', async () => {
       this.closeAllPopovers();
@@ -420,24 +452,17 @@ class LatexleafApp {
         await this.auth.logout();
         this.showToast('Signed out');
       } else {
+        switchStudioAuthTab('login');
         authModal?.classList.add('open');
       }
     });
     document.getElementById('closeAuthModalBtn')?.addEventListener('click', () => {
       authModal?.classList.remove('open');
     });
-    studioTabLogin?.addEventListener('click', () => {
-      studioTabLogin.classList.add('active');
-      studioTabSignup?.classList.remove('active');
-      if (studioLoginForm) studioLoginForm.style.display = 'block';
-      if (studioSignupForm) studioSignupForm.style.display = 'none';
-    });
-    studioTabSignup?.addEventListener('click', () => {
-      studioTabSignup.classList.add('active');
-      studioTabLogin?.classList.remove('active');
-      if (studioLoginForm) studioLoginForm.style.display = 'none';
-      if (studioSignupForm) studioSignupForm.style.display = 'block';
-    });
+    studioTabLogin?.addEventListener('click', () => switchStudioAuthTab('login'));
+    studioTabSignup?.addEventListener('click', () => switchStudioAuthTab('signup'));
+    studioTabRecover?.addEventListener('click', () => switchStudioAuthTab('recover'));
+
     studioLoginForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('studioLoginEmail')?.value || '';
@@ -459,6 +484,20 @@ class LatexleafApp {
       if (res.success) {
         authModal?.classList.remove('open');
         this.showToast(`Account created (${res.user.tier})`, 'success');
+      } else {
+        this.showToast(res.message, 'error');
+      }
+    });
+    studioRecoverForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('studioRecoverEmail')?.value || '';
+      const recoveryKey = document.getElementById('studioRecoverKey')?.value || '';
+      const newPassword = document.getElementById('studioRecoverNewPass')?.value || '';
+      const res = await this.auth.recoverPassword({ email, recoveryKey, newPassword });
+      if (res.success) {
+        studioRecoverForm.reset();
+        authModal?.classList.remove('open');
+        this.showToast(res.message || 'Password reset & signed in', 'success');
       } else {
         this.showToast(res.message, 'error');
       }
@@ -520,6 +559,14 @@ class LatexleafApp {
       this.showToast('Fit to width');
     });
 
+    const handBtn = document.getElementById('pdfHandToolBtn');
+    handBtn?.addEventListener('click', () => {
+      const next = !this.pdfViewer.isHandMode;
+      this.pdfViewer.setHandMode(next);
+      handBtn.classList.toggle('active', next);
+      this.showToast(next ? 'Hand pan tool enabled' : 'Selection tool enabled');
+    });
+
     this.dom.zoomLevelDisplay?.addEventListener('click', () => {
       this.pdfViewer.setScale(1.0);
       this.showToast('Zoom reset to 100%');
@@ -544,6 +591,14 @@ class LatexleafApp {
     const pdfSearchInput = document.getElementById('pdfSearchInput');
     const pdfSearchCount = document.getElementById('pdfSearchCount');
     const pdfSearchCloseBtn = document.getElementById('pdfSearchCloseBtn');
+    const pdfSearchPrevBtn = document.getElementById('pdfSearchPrevBtn');
+    const pdfSearchNextBtn = document.getElementById('pdfSearchNextBtn');
+
+    const updateSearchBadge = (res) => {
+      if (pdfSearchCount) {
+        pdfSearchCount.textContent = `${res?.current || 0} / ${res?.total || 0}`;
+      }
+    };
 
     if (searchPdfBtn && pdfSearchBar) {
       searchPdfBtn.addEventListener('click', () => {
@@ -553,24 +608,26 @@ class LatexleafApp {
           pdfSearchInput.focus();
           pdfSearchInput.select();
         } else {
-          this.pdfViewer.searchText('');
+          updateSearchBadge(this.pdfViewer.searchText(''));
         }
       });
       pdfSearchCloseBtn?.addEventListener('click', () => {
         pdfSearchBar.style.display = 'none';
-        this.pdfViewer.searchText('');
+        updateSearchBadge(this.pdfViewer.searchText(''));
       });
       pdfSearchInput?.addEventListener('input', (e) => {
         const q = e.target.value;
-        const count = this.pdfViewer.searchText(q);
-        if (pdfSearchCount) {
-          pdfSearchCount.textContent = q ? `${count} found` : '0 found';
-        }
+        updateSearchBadge(this.pdfViewer.searchText(q));
       });
+      pdfSearchPrevBtn?.addEventListener('click', () => updateSearchBadge(this.pdfViewer.prevMatch()));
+      pdfSearchNextBtn?.addEventListener('click', () => updateSearchBadge(this.pdfViewer.nextMatch()));
       pdfSearchInput?.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           pdfSearchBar.style.display = 'none';
-          this.pdfViewer.searchText('');
+          updateSearchBadge(this.pdfViewer.searchText(''));
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          updateSearchBadge(e.shiftKey ? this.pdfViewer.prevMatch() : this.pdfViewer.nextMatch());
         }
       });
     }
@@ -867,13 +924,25 @@ class LatexleafApp {
       shareModal?.classList.remove('open');
     });
     document.getElementById('copyShareLinkBtn')?.addEventListener('click', () => {
-      const linkInput = document.getElementById('shareLinkInput');
+      const linkAccessSel = document.getElementById('shareLinkAccessSelect');
+    if (linkAccessSel) {
+      linkAccessSel.value = proj.shareAccess === 'view' ? 'view' : 'edit';
+      linkAccessSel.disabled = this.fileManager.accessRole !== 'owner';
+    }
+    const linkInput = document.getElementById('shareLinkInput');
       if (linkInput) {
         navigator.clipboard.writeText(linkInput.value).then(() => {
           this.showToast('Share link copied to clipboard', 'success');
         }).catch(() => {
           this.showToast('Copy failed; please copy from input box', 'error');
         });
+      }
+    });
+    document.getElementById('shareLinkAccessSelect')?.addEventListener('change', (e) => {
+      if (this.fileManager.project) {
+        this.fileManager.project.shareAccess = e.target.value === 'view' ? 'view' : 'edit';
+        this.fileManager.save(true);
+        this.showToast(`Share link set to ${this.fileManager.project.shareAccess === 'view' ? 'Read-Only' : 'Can Edit'}`);
       }
     });
     document.getElementById('sendInviteBtn')?.addEventListener('click', async () => {
@@ -905,15 +974,15 @@ class LatexleafApp {
       this.showToast('Comment-stripped arXiv bundle (.zip) downloaded', 'success');
     });
     document.getElementById('submitIeeeCard')?.addEventListener('click', () => {
-      const report = this.compiler.runPreflightChecks(this.fileManager.project, this.lastPdfBytes);
+      const report = this.compiler.runPreflightChecks(this.fileManager.project, this.lastPdfBytes, 'ieee');
       this.renderPreflightReport(preflightBox, report);
       this.showToast(
-        report.allPassed ? 'Pre-flight check passed!' : 'Pre-flight check found items to review',
+        report.allPassed ? 'IEEE pre-flight check passed!' : 'Pre-flight check found items to review',
         report.allPassed ? 'success' : 'info'
       );
     });
     document.getElementById('submitBubtCard')?.addEventListener('click', () => {
-      const report = this.compiler.runPreflightChecks(this.fileManager.project, this.lastPdfBytes);
+      const report = this.compiler.runPreflightChecks(this.fileManager.project, this.lastPdfBytes, 'bubt');
       this.renderPreflightReport(preflightBox, report);
       this.fileManager.exportZip({ stripComments: false, suffix: 'archive_bundle' });
       this.showToast('Complete source archive (.zip) downloaded', 'success');
@@ -1025,6 +1094,7 @@ class LatexleafApp {
       const textInput = document.getElementById('reviewTextInput');
       if (textInput) textInput.value = '';
       this.populateReviewComments();
+      this.editor?.renderReviewMarkers(this.fileManager.getReviewComments());
       this.showToast('Review comment posted');
     });
 
@@ -1189,6 +1259,8 @@ class LatexleafApp {
     this.fileManager.on('onTabsChanged', () => this.renderTabs());
     this.fileManager.on('onActiveFileChanged', ({ path, content }) => {
       this.editor?.openFile(path, content);
+      this.editor?.renderReviewMarkers(this.fileManager.getReviewComments());
+      this.editor?.renderRemoteCursors(this.onlineMembers, this.fileManager.clientId);
       this.renderTabs();
       this.renderFileTree();
       this.updateWordCount();
@@ -1271,6 +1343,11 @@ class LatexleafApp {
   updateShareModalUi() {
     const proj = this.fileManager.project;
     if (!proj) return;
+    const linkAccessSel = document.getElementById('shareLinkAccessSelect');
+    if (linkAccessSel) {
+      linkAccessSel.value = proj.shareAccess === 'view' ? 'view' : 'edit';
+      linkAccessSel.disabled = this.fileManager.accessRole !== 'owner';
+    }
     const linkInput = document.getElementById('shareLinkInput');
     if (linkInput && typeof window !== 'undefined') {
       const tokenPart = proj.shareToken ? `&token=${encodeURIComponent(proj.shareToken)}` : '';
@@ -1433,6 +1510,15 @@ class LatexleafApp {
   openHistoryModal() {
     const modal = document.getElementById('historyModal');
     if (!modal) return;
+    const recStatus = document.getElementById('accountRecoveryStatus');
+    const recBox = document.getElementById('accountRecoveryKeyBox');
+    if (recBox) recBox.style.display = 'none';
+    if (recStatus) {
+      recStatus.textContent = user.hasRecoveryKey
+        ? 'Recovery key is configured on your account. Click Generate New Key to rotate it.'
+        : 'Generate an offline recovery key to reset your password if forgotten.';
+    }
+
     modal.classList.add('open');
     this.populateHistoryList();
   }
@@ -1509,6 +1595,15 @@ class LatexleafApp {
   openReviewModal() {
     const modal = document.getElementById('reviewModal');
     if (!modal) return;
+    const recStatus = document.getElementById('accountRecoveryStatus');
+    const recBox = document.getElementById('accountRecoveryKeyBox');
+    if (recBox) recBox.style.display = 'none';
+    if (recStatus) {
+      recStatus.textContent = user.hasRecoveryKey
+        ? 'Recovery key is configured on your account. Click Generate New Key to rotate it.'
+        : 'Generate an offline recovery key to reset your password if forgotten.';
+    }
+
     modal.classList.add('open');
     const fileInput = document.getElementById('reviewFileInput');
     if (fileInput) fileInput.value = this.fileManager.activeFile;
@@ -1563,10 +1658,12 @@ class LatexleafApp {
       card.querySelector('.resolve-btn')?.addEventListener('click', () => {
         this.fileManager.toggleResolveComment(c.id);
         this.populateReviewComments();
+        this.editor?.renderReviewMarkers(this.fileManager.getReviewComments());
       });
       card.querySelector('.del-comment-btn')?.addEventListener('click', () => {
         this.fileManager.deleteReviewComment(c.id);
         this.populateReviewComments();
+        this.editor?.renderReviewMarkers(this.fileManager.getReviewComments());
       });
       container.appendChild(card);
     });
@@ -1958,6 +2055,27 @@ class LatexleafApp {
     menu.classList.add('open');
   }
 
+  showFolderContextMenu(e, folder) {
+    e.preventDefault();
+    e.stopPropagation();
+    const menu = this.dom.customContextMenu;
+    if (!menu) return;
+
+    this.activeContextData = { type: 'folder', path: folder };
+    menu.innerHTML = `
+      <div class="context-item" data-action="folder-new-file">${ICONS.noteAdd}<span>New File in ${this.escapeHtml(folder)}/</span></div>
+      <div class="context-item" data-action="folder-upload">${ICONS.upload}<span>Upload File Here</span></div>
+      <div class="context-item" data-action="folder-rename">${ICONS.edit}<span>Rename Folder</span></div>
+      <div class="context-divider"></div>
+      <div class="context-item danger" data-action="folder-delete">${ICONS.trash}<span>Delete Folder</span></div>
+    `;
+    this.rebindContextMenuItems(menu);
+
+    menu.style.left = `${Math.min(window.innerWidth - 220, e.clientX)}px`;
+    menu.style.top = `${Math.min(window.innerHeight - 220, e.clientY)}px`;
+    menu.classList.add('open');
+  }
+
   showTabContextMenu(e, tabPath) {
     e.preventDefault();
     e.stopPropagation();
@@ -2000,6 +2118,7 @@ class LatexleafApp {
               onConfirm: (newName) => {
                 if (newName !== path) {
                   try {
+                    this.editor?.closeFile(path);
                     this.fileManager.renameFile(path, newName);
                     this.showToast(`Renamed to ${newName}`);
                   } catch (err) {
@@ -2035,6 +2154,65 @@ class LatexleafApp {
                 this.fileManager.deleteFile(path);
                 this.editor?.closeFile(path);
                 this.showToast(`Deleted ${path}`);
+              }
+            });
+          }
+        } else if (type === 'folder') {
+          if (action === 'folder-new-file') {
+            this.showPromptModal({
+              title: `New File in ${path}/`,
+              label: 'File Path',
+              defaultValue: `${path}/notes.tex`,
+              hint: 'File will be placed inside this folder',
+              onConfirm: (filename) => {
+                try {
+                  this.fileManager.addFile(filename);
+                  this.showToast(`Created ${filename}`);
+                } catch (err) {
+                  this.showToast(err.message, 'error');
+                }
+              }
+            });
+          } else if (action === 'folder-upload') {
+            const picker = document.createElement('input');
+            picker.type = 'file';
+            picker.multiple = true;
+            picker.onchange = async (ev) => {
+              const files = Array.from(ev.target.files || []);
+              for (const f of files) await this.fileManager.uploadFile(f, path);
+              if (files.length) this.showToast(`Uploaded ${files.length} file(s) to ${path}/`, 'success');
+            };
+            picker.click();
+          } else if (action === 'folder-rename') {
+            this.showPromptModal({
+              title: 'Rename Folder',
+              label: 'Folder Name',
+              defaultValue: path,
+              hint: 'Moves all files inside this folder',
+              onConfirm: (newName) => {
+                try {
+                  const pairs = this.fileManager.renameFolder(path, newName);
+                  pairs.forEach(([oldP]) => this.editor?.closeFile(oldP));
+                  this.showToast(`Renamed folder ${path} -> ${newName}`);
+                } catch (err) {
+                  this.showToast(err.message, 'error');
+                }
+              }
+            });
+          } else if (action === 'folder-delete') {
+            this.showConfirmModal({
+              title: 'Delete Folder',
+              message: `Delete folder "${path}/" and all files inside it?`,
+              okText: 'Delete Folder',
+              isDanger: true,
+              onConfirm: () => {
+                try {
+                  const removed = this.fileManager.deleteFolder(path);
+                  removed.forEach(p => this.editor?.closeFile(p));
+                  this.showToast(`Deleted folder ${path}/`);
+                } catch (err) {
+                  this.showToast(err.message, 'error');
+                }
               }
             });
           }
@@ -2116,6 +2294,25 @@ class LatexleafApp {
         childrenUl.style.display = isCollapsed ? 'block' : 'none';
         icon?.classList.toggle('collapsed', !isCollapsed);
       });
+      toggle?.addEventListener('contextmenu', (e) => this.showFolderContextMenu(e, folder));
+      toggle?.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggle.style.background = 'rgba(16, 185, 129, 0.14)';
+      });
+      toggle?.addEventListener('dragleave', () => {
+        toggle.style.background = '';
+      });
+      toggle?.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggle.style.background = '';
+        const dropped = Array.from(e.dataTransfer?.files || []);
+        if (dropped.length > 0) {
+          for (const f of dropped) await this.fileManager.uploadFile(f, folder);
+          this.showToast(`Uploaded ${dropped.length} file(s) to ${folder}/`, 'success');
+        }
+      });
 
       for (const filePath of folderFiles) {
         this.appendTreeFile(childrenUl, filePath, filePath.split('/').slice(1).join('/'));
@@ -2185,6 +2382,7 @@ class LatexleafApp {
         onConfirm: (newName) => {
           if (newName && newName !== path) {
             try {
+              this.editor?.closeFile(path);
               this.fileManager.renameFile(path, newName);
               this.showToast(`Renamed to ${newName}`);
             } catch (err) {
@@ -2738,6 +2936,20 @@ class LatexleafApp {
       }
     });
 
+    document.getElementById('accountGenRecoveryBtn')?.addEventListener('click', async () => {
+      const res = await this.auth.generateRecoveryKey();
+      const box = document.getElementById('accountRecoveryKeyBox');
+      const status = document.getElementById('accountRecoveryStatus');
+      if (res.success && box) {
+        box.textContent = res.recoveryKey;
+        box.style.display = 'block';
+        if (status) status.textContent = 'Save this recovery key securely. It replaces any previous key.';
+        this.showToast('Generated new account recovery key', 'success');
+      } else {
+        this.showToast(res.message, 'error');
+      }
+    });
+
     document.getElementById('accountSignOutBtn')?.addEventListener('click', async () => {
       accountModal?.classList.remove('open');
       await this.auth.logout();
@@ -2785,6 +2997,15 @@ class LatexleafApp {
       } catch {}
       const joined = user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Active session';
       metaSummary.textContent = `Account: ${user.email} · Created: ${joined} · Server Projects: ${projCount}`;
+    }
+
+    const recStatus = document.getElementById('accountRecoveryStatus');
+    const recBox = document.getElementById('accountRecoveryKeyBox');
+    if (recBox) recBox.style.display = 'none';
+    if (recStatus) {
+      recStatus.textContent = user.hasRecoveryKey
+        ? 'Recovery key is configured on your account. Click Generate New Key to rotate it.'
+        : 'Generate an offline recovery key to reset your password if forgotten.';
     }
 
     modal.classList.add('open');
@@ -2938,6 +3159,15 @@ class LatexleafApp {
   openAcademicResourcesModal() {
     const modal = document.getElementById('academicResourcesModal');
     if (!modal) return;
+    const recStatus = document.getElementById('accountRecoveryStatus');
+    const recBox = document.getElementById('accountRecoveryKeyBox');
+    if (recBox) recBox.style.display = 'none';
+    if (recStatus) {
+      recStatus.textContent = user.hasRecoveryKey
+        ? 'Recovery key is configured on your account. Click Generate New Key to rotate it.'
+        : 'Generate an offline recovery key to reset your password if forgotten.';
+    }
+
     modal.classList.add('open');
     this.renderProjectBibList();
     this.renderProjectLabelsList();

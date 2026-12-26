@@ -8,7 +8,7 @@ import zlib from 'zlib';
 export const ALLOWED_ENGINES = new Set(['pdflatex', 'xelatex', 'lualatex']);
 
 export function detectEngine(engine = 'pdflatex') {
-  if (!ALLOWED_ENGINES.has(engine)) return null;
+  if (engine !== 'bibtex' && engine !== 'biber' && !ALLOWED_ENGINES.has(engine)) return null;
   try {
     const cmd = process.platform === 'win32' ? 'where' : 'which';
     const out = execFileSync(cmd, [engine], { stdio: 'pipe', encoding: 'utf-8' });
@@ -16,6 +16,14 @@ export function detectEngine(engine = 'pdflatex') {
   } catch {
     return null;
   }
+}
+
+function execAsync(bin, args, opts) {
+  return new Promise((resolve) => {
+    execFile(bin, args, opts, (error, stdout, stderr) => {
+      resolve({ error, stdout: stdout || '', stderr: stderr || '' });
+    });
+  });
 }
 
 export function resolveInsideDir(baseDir, unsafePath) {
@@ -113,9 +121,36 @@ export function runTexCompile({ files = {}, engine = 'pdflatex', mainFile = 'mai
       const mainRel = path.relative(tmpDir, safeMainPath);
       const baseName = path.basename(mainRel, path.extname(mainRel));
       const mainDir = path.dirname(safeMainPath);
-      const args = ['-synctex=1', '-interaction=nonstopmode', '-halt-on-error', path.basename(mainRel)];
+      const texArgs = ['-synctex=1', '-interaction=nonstopmode', '-halt-on-error', path.basename(mainRel)];
 
-      execFile(safeEngine, args, { cwd: mainDir, timeout: 30000 }, (error, stdout, stderr) => {
+      const hasBib = Object.keys(files).some(f => f.endsWith('.bib')) ||
+        Object.values(files).some(c => typeof c === 'string' && /\\(?:bibliography|addbibresource)\{/.test(c));
+      const usesBiber = Object.values(files).some(c => typeof c === 'string' && /\\usepackage(?:\[[^\]]*\])?\{biblatex\}/.test(c));
+
+      (async () => {
+        const logs = [];
+        let lastRun = await execAsync(safeEngine, texArgs, { cwd: mainDir, timeout: 30000 });
+        logs.push(lastRun.stdout, lastRun.stderr);
+
+        if (!lastRun.error && hasBib) {
+          const bibTool = usesBiber ? 'biber' : 'bibtex';
+          if (detectEngine(bibTool)) {
+            const bibRun = await execAsync(bibTool, [baseName], { cwd: mainDir, timeout: 15000 });
+            logs.push(bibRun.stdout, bibRun.stderr);
+            lastRun = await execAsync(safeEngine, texArgs, { cwd: mainDir, timeout: 30000 });
+            logs.push(lastRun.stdout, lastRun.stderr);
+          }
+        }
+
+        // Second/final pass for TOC, cross-references, and page numbers
+        const needsRerun = /\\(?:tableofcontents|listoffigures|listoftables|ref|eqref|pageref)\b/.test(
+          Object.values(files).filter(v => typeof v === 'string').join('\n')
+        );
+        if (!lastRun.error && (hasBib || needsRerun)) {
+          lastRun = await execAsync(safeEngine, texArgs, { cwd: mainDir, timeout: 30000 });
+          logs.push(lastRun.stdout, lastRun.stderr);
+        }
+
         const logPath = path.join(mainDir, `${baseName}.log`);
         const pdfPath = path.join(mainDir, `${baseName}.pdf`);
         const synctexGzPath = path.join(mainDir, `${baseName}.synctex.gz`);
@@ -123,7 +158,7 @@ export function runTexCompile({ files = {}, engine = 'pdflatex', mainFile = 'mai
 
         const logContent = fs.existsSync(logPath)
           ? fs.readFileSync(logPath, 'utf-8')
-          : `${stdout || ''}\n${stderr || ''}`.trim();
+          : logs.filter(Boolean).join('\n').trim();
         const pdfExists = fs.existsSync(pdfPath);
 
         let synctexBlocks = [];
@@ -138,7 +173,7 @@ export function runTexCompile({ files = {}, engine = 'pdflatex', mainFile = 'mai
           : null;
 
         resolve({
-          success: pdfExists && !error,
+          success: pdfExists && !lastRun.error,
           pdfUrl: pdfBase64,
           log: logContent,
           synctex: { blocks: synctexBlocks }
@@ -147,7 +182,7 @@ export function runTexCompile({ files = {}, engine = 'pdflatex', mainFile = 'mai
         setTimeout(() => {
           try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
         }, 60000);
-      });
+      })().catch(err => reject(err));
     } catch (err) {
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
       reject(err);

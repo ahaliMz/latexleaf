@@ -16,6 +16,9 @@ export class PDFViewer {
     this.onReverseJump = options.onReverseJump || (() => {});
     this.onPageChange = options.onPageChange || (() => {});
     this.onScaleChange = options.onScaleChange || (() => {});
+    this.onError = options.onError || (() => {});
+    this.searchMatches = [];
+    this.searchIndex = -1;
 
     this.initPdfJs();
   }
@@ -279,7 +282,7 @@ export class PDFViewer {
 
   download(filename = 'latexleaf_document.pdf') {
     if (!this.currentPdfData) {
-      alert('No compiled PDF available to download.');
+      this.onError('No compiled PDF available to download.');
       return;
     }
 
@@ -341,33 +344,56 @@ export class PDFViewer {
   }
 
   searchText(query) {
-    // Clear any prior search highlights
-    this.viewport.querySelectorAll('.pdf-search-match').forEach(el => {
-      el.classList.remove('pdf-search-match');
+    this.viewport.querySelectorAll('.pdf-search-match, .pdf-search-match-active').forEach(el => {
+      el.classList.remove('pdf-search-match', 'pdf-search-match-active');
       el.style.outline = '';
       el.style.backgroundColor = '';
     });
+    this.searchMatches = [];
+    this.searchIndex = -1;
 
-    if (!query || !query.trim()) return 0;
+    if (!query || !query.trim()) return { total: 0, current: 0 };
     const q = query.trim().toLowerCase();
-    let matchCount = 0;
-    let firstMatch = null;
 
-    // Search inside rendered PDF.js text layers
     const textSpans = this.viewport.querySelectorAll('.pdf-text-layer span');
     for (const span of textSpans) {
       if ((span.textContent || '').toLowerCase().includes(q)) {
-        matchCount++;
         span.classList.add('pdf-search-match');
-        span.style.backgroundColor = 'rgba(250, 204, 21, 0.45)';
+        span.style.backgroundColor = 'rgba(250, 204, 21, 0.42)';
         span.style.outline = '1px solid #ca8a04';
-        if (!firstMatch) firstMatch = span;
+        this.searchMatches.push(span);
       }
     }
-    if (firstMatch) {
-      firstMatch.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    if (this.searchMatches.length > 0) {
+      this.focusSearchMatch(0);
     }
-    return matchCount;
+    return { total: this.searchMatches.length, current: this.searchMatches.length > 0 ? 1 : 0 };
+  }
+
+  focusSearchMatch(idx) {
+    if (!this.searchMatches.length) return { total: 0, current: 0 };
+    if (this.searchIndex >= 0 && this.searchMatches[this.searchIndex]) {
+      const prev = this.searchMatches[this.searchIndex];
+      prev.classList.remove('pdf-search-match-active');
+      prev.style.backgroundColor = 'rgba(250, 204, 21, 0.42)';
+      prev.style.outline = '1px solid #ca8a04';
+    }
+    this.searchIndex = ((idx % this.searchMatches.length) + this.searchMatches.length) % this.searchMatches.length;
+    const active = this.searchMatches[this.searchIndex];
+    active.classList.add('pdf-search-match-active');
+    active.style.backgroundColor = 'rgba(249, 115, 22, 0.55)';
+    active.style.outline = '2px solid #ea580c';
+    active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return { total: this.searchMatches.length, current: this.searchIndex + 1 };
+  }
+
+  nextMatch() {
+    return this.focusSearchMatch(this.searchIndex + 1);
+  }
+
+  prevMatch() {
+    return this.focusSearchMatch(this.searchIndex - 1);
   }
 }
 

@@ -54,6 +54,7 @@
         <i class="iconsax" icon-name="cloud-tick" aria-hidden="true"></i>
         <span id="saveStatusText">Saved</span>
       </span>
+      <span id="readOnlyBadge" class="read-only-badge" style="display:none;" title="You have read-only viewer access">Read-Only</span>
     </div>
 
     <!-- Center Navigation Tabs -->
@@ -261,6 +262,9 @@
           <button class="pdf-tool-btn" id="fitWidthBtn" title="Fit to width">
             <i class="iconsax" icon-name="maximize-2" aria-hidden="true"></i>
           </button>
+          <button class="pdf-tool-btn" id="pdfHandToolBtn" title="Hand Pan Tool">
+            <i class="iconsax" icon-name="mouse" aria-hidden="true"></i>
+          </button>
         </div>
 
         <div class="pdf-toolbar-group">
@@ -286,7 +290,9 @@
       <div class="pdf-search-bar" id="pdfSearchBar" style="display:none;">
         <i class="iconsax" icon-name="search-normal-2" aria-hidden="true"></i>
         <input type="text" id="pdfSearchInput" placeholder="Find text in compiled PDF..." />
-        <span id="pdfSearchCount" class="pdf-search-count">0 found</span>
+        <span id="pdfSearchCount" class="pdf-search-count">0 / 0</span>
+        <button class="icon-btn" id="pdfSearchPrevBtn" title="Previous Match (Shift+Enter)"><i class="iconsax" icon-name="chevron-left" aria-hidden="true"></i></button>
+        <button class="icon-btn" id="pdfSearchNextBtn" title="Next Match (Enter)"><i class="iconsax" icon-name="chevron-right" aria-hidden="true"></i></button>
         <button class="icon-btn" id="pdfSearchCloseBtn" title="Close Search"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
       </div>
 
@@ -564,6 +570,7 @@
       <div class="sidebar-tab-switcher" style="margin-bottom:14px; border-radius:6px; overflow:hidden;">
         <button class="sidebar-tab-btn active" id="studioTabLoginBtn">Sign In</button>
         <button class="sidebar-tab-btn" id="studioTabSignupBtn">Create Account</button>
+        <button class="sidebar-tab-btn" id="studioTabRecoverBtn">Recover</button>
       </div>
 
       <form id="studioLoginForm">
@@ -592,6 +599,22 @@
           <input type="password" class="form-input" id="studioSignupPassword" placeholder="At least 6 characters" required />
         </div>
         <button type="submit" class="btn-accept-diff" style="width:100%; height:36px; justify-content:center;">Create Account</button>
+      </form>
+
+      <form id="studioRecoverForm" style="display:none;">
+        <div class="form-group">
+          <label class="form-label" for="studioRecoverEmail">Account Email</label>
+          <input type="email" class="form-input" id="studioRecoverEmail" placeholder="you@university.edu" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="studioRecoverKey">Saved Recovery Key</label>
+          <input type="text" class="form-input" id="studioRecoverKey" placeholder="XXXX-XXXX-XXXX" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="studioRecoverNewPass">New Password (min 6 chars)</label>
+          <input type="password" class="form-input" id="studioRecoverNewPass" minlength="6" placeholder="At least 6 characters" required />
+        </div>
+        <button type="submit" class="btn-accept-diff" style="width:100%; height:36px; justify-content:center;">Reset Password &amp; Sign In</button>
       </form>
     </div>
   </div>
@@ -910,7 +933,10 @@
       <div class="surface-box" style="margin-bottom:16px;">
         <div class="surface-box-row">
           <span class="surface-box-title">Live Collaboration URL</span>
-          <span class="status-pill-green">Real-time SSE sync enabled</span>
+          <select id="shareLinkAccessSelect" class="form-select" style="width:165px; height:26px; font-size:11.5px; padding:0 6px;">
+            <option value="edit">Link Role: Can edit</option>
+            <option value="view">Link Role: Read-only</option>
+          </select>
         </div>
         <div class="inline-input-row">
           <input type="text" id="shareLinkInput" readonly class="form-input" style="height:30px; font-size:12px;" />
@@ -1170,6 +1196,15 @@
             <button type="submit" class="btn-accept-diff" style="height:30px; padding:0 14px; font-size:12px;">Update Password</button>
           </div>
         </form>
+
+        <div class="surface-box" style="margin-bottom:14px;">
+          <div class="surface-box-row" style="margin-bottom:6px;">
+            <span class="surface-box-title">Offline Account Recovery Key</span>
+            <button type="button" class="btn-secondary" id="accountGenRecoveryBtn" style="height:26px; font-size:11.5px; padding:0 10px;">Generate New Key</button>
+          </div>
+          <div class="modal-subtitle-muted" id="accountRecoveryStatus">Generate a recovery key to reset your password if forgotten.</div>
+          <div id="accountRecoveryKeyBox" style="display:none; margin-top:8px; padding:8px 10px; border-radius:6px; background:var(--bg-editor); border:1px dashed var(--primary); font-family:var(--font-mono); font-size:13px; font-weight:700; letter-spacing:0.06em;"></div>
+        </div>
 
         <div style="display:flex; justify-content:flex-end;">
           <button type="button" class="btn-danger-outline" id="accountSignOutBtn">Sign Out of Current Session</button>

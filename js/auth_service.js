@@ -1,7 +1,5 @@
-// Latexleaf Authentication & Student .edu Verification Service
-// Connects to /api/auth/* persistent backend (with optional Firebase Auth support).
-
-import { isFirebaseConfigured } from './firebase_config.js';
+// Latexleaf Authentication, Recovery Key & Student .edu Verification Service
+// Connects to /api/auth/* persistent backend with scrypt password hashing & expiring sessions.
 
 const TOKEN_KEY = 'latexleaf_auth_token';
 const USER_CACHE_KEY = 'latexleaf_current_user';
@@ -85,27 +83,6 @@ export class AuthService {
   }
 
   async login(email, password) {
-    if (isFirebaseConfigured() && window.firebase?.auth) {
-      try {
-        const res = await window.firebase.auth().signInWithEmailAndPassword(email, password);
-        const fbUser = res.user;
-        const isStudent = this.isStudentEmail(fbUser.email);
-        this.currentUser = {
-          uid: fbUser.uid,
-          name: fbUser.displayName || email.split('@')[0],
-          email: fbUser.email,
-          avatar: fbUser.photoURL || 'assets/avatar.jpg',
-          isStudent,
-          tier: isStudent ? 'Academic Unlimited (.edu)' : 'Standard Account'
-        };
-        this.persistCache();
-        this.notify();
-        return { success: true, user: this.currentUser };
-      } catch (err) {
-        return { success: false, message: err.message };
-      }
-    }
-
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -127,27 +104,6 @@ export class AuthService {
   }
 
   async signup(name, email, password) {
-    if (isFirebaseConfigured() && window.firebase?.auth) {
-      try {
-        const res = await window.firebase.auth().createUserWithEmailAndPassword(email, password);
-        await res.user.updateProfile({ displayName: name });
-        const isStudent = this.isStudentEmail(email);
-        this.currentUser = {
-          uid: res.user.uid,
-          name,
-          email,
-          avatar: 'assets/avatar.jpg',
-          isStudent,
-          tier: isStudent ? 'Academic Unlimited (.edu)' : 'Standard Account'
-        };
-        this.persistCache();
-        this.notify();
-        return { success: true, user: this.currentUser };
-      } catch (err) {
-        return { success: false, message: err.message };
-      }
-    }
-
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
@@ -169,9 +125,6 @@ export class AuthService {
   }
 
   async logout() {
-    if (isFirebaseConfigured() && window.firebase?.auth) {
-      try { await window.firebase.auth().signOut(); } catch {}
-    }
     if (this.token && typeof fetch !== 'undefined') {
       try {
         await fetch('/api/auth/logout', {
@@ -184,6 +137,47 @@ export class AuthService {
     this.currentUser = null;
     this.persistCache();
     this.notify();
+  }
+
+  async generateRecoveryKey() {
+    if (!this.token) return { success: false, message: 'Please sign in first.' };
+    try {
+      const res = await fetch('/api/auth/recovery-key', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.token}` }
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        this.currentUser = data.user;
+        this.persistCache();
+        this.notify();
+        return { success: true, recoveryKey: data.recoveryKey };
+      }
+      return { success: false, message: data.message || 'Failed to generate recovery key.' };
+    } catch {
+      return { success: false, message: 'Unable to reach server.' };
+    }
+  }
+
+  async recoverPassword({ email, recoveryKey, newPassword }) {
+    try {
+      const res = await fetch('/api/auth/recover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, recoveryKey, newPassword })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, message: data.message || 'Password recovery failed.' };
+      }
+      this.token = data.token;
+      this.currentUser = data.user;
+      this.persistCache();
+      this.notify();
+      return { success: true, user: this.currentUser, message: data.message };
+    } catch {
+      return { success: false, message: 'Unable to reach server.' };
+    }
   }
 
   async updateProfile({ name, email, institution, department, avatar }) {

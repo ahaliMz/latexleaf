@@ -154,9 +154,19 @@ export class CompilerClient {
         // Check \cite{} keys against .bib
         for (const m of code.matchAll(/\\(?:cite|citep|citet)\{([^}]+)\}/g)) {
           for (const key of m[1].split(',').map(k => k.trim()).filter(Boolean)) {
-            if (!bibKeys.has(key)) {
+            if (!bibKeys.has(key) || key.startsWith('TODO:')) {
               warnings.push({ file, line: lineNum, message: `Citation \`${key}' undefined in bibliography.` });
             }
+          }
+        }
+
+        // Check \includegraphics{} asset files exist
+        for (const m of code.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g)) {
+          const assetPath = m[1].trim().replace(/^\.\//, '');
+          const exists = (assetPath in files) ||
+            ['.png', '.jpg', '.jpeg', '.pdf', '.svg'].some(ext => (assetPath + ext) in files);
+          if (!exists) {
+            warnings.push({ file, line: lineNum, message: `Graphic asset \`${assetPath}' not found in workspace.` });
           }
         }
 
@@ -167,6 +177,14 @@ export class CompilerClient {
             warnings.push({ file, line: lineNum, message: `Reference \`${label}' undefined.` });
           }
         }
+      }
+
+      if (!this.hasTexLive && /[\u0980-\u09FF]/.test(content)) {
+        warnings.push({
+          file,
+          line: 1,
+          message: 'Bangla/Unicode text detected in browser PDF mode; install XeLaTeX/TeX Live for native Unicode glyph output.'
+        });
       }
 
       if (braceDepth > 0) {
@@ -220,6 +238,7 @@ export class CompilerClient {
       };
     }
 
+    this.lastSynctexData = null;
     const pdfBytes = await this.generateVectorAcademicPdf(project);
     let pdfBlobUrl = null;
     try {
@@ -235,7 +254,7 @@ export class CompilerClient {
       success: true,
       pdfBytes,
       pdfBlobUrl,
-      synctexData: null,
+      synctexData: this.lastSynctexData,
       log: rawLog,
       parsedLog: LogParser.parse(rawLog, mainFile),
       isServer: false
@@ -284,38 +303,49 @@ export class CompilerClient {
                         /\{revtex4-2\}/i.test(resolvedDoc.fullText) ||
                         (project.templateId || '').startsWith('ieee_');
 
+    const synctexBlocks = [];
     if (isTwoColumn) {
-      await this.renderDynamicIeeeDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb });
+      await this.renderDynamicIeeeDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb }, synctexBlocks);
     } else {
-      await this.renderDynamicReportDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb });
+      await this.renderDynamicReportDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb }, synctexBlocks);
     }
 
+    this.lastSynctexData = { blocks: synctexBlocks };
     return await pdfDoc.save();
   }
 
-  // Recursively combine mainFile and all \input{} / \include{} subfiles
+  // Recursively combine mainFile and all \input{} / \include{} subfiles with line provenance
   resolveDocumentContent(files, mainFile = 'main.tex') {
-    let mainContent = files[mainFile] || files['main.tex'] || '';
-    if (!mainContent) {
-      const firstTex = Object.keys(files).find(k => k.endsWith('.tex'));
-      mainContent = firstTex ? files[firstTex] : '';
+    let entryFile = mainFile;
+    if (!(entryFile in files)) {
+      entryFile = ('main.tex' in files) ? 'main.tex' : (Object.keys(files).find(k => k.endsWith('.tex')) || mainFile);
     }
 
-    // Replace \input{filename} and \include{filename} with actual file content
-    const expanded = mainContent.replace(/\\(input|include)\{([^}]+)\}/g, (match, cmd, filename) => {
-      let cleanName = filename.trim();
-      if (!cleanName.endsWith('.tex')) cleanName += '.tex';
-      cleanName = cleanName.replace(/^\.\//, '');
-
-      if (files[cleanName]) {
-        return `\n% [FILE_START:${cleanName}]\n` + files[cleanName] + `\n% [FILE_END:${cleanName}]\n`;
+    const lines = [];
+    const expandFile = (fileName, visited = new Set()) => {
+      if (!fileName || visited.has(fileName) || typeof files[fileName] !== 'string') return;
+      visited.add(fileName);
+      const rawLines = files[fileName].split('\n');
+      for (let idx = 0; idx < rawLines.length; idx++) {
+        const rawLine = rawLines[idx];
+        const incMatch = rawLine.match(/^\s*\\(?:input|include)\{([^}]+)\}/);
+        if (incMatch) {
+          let cleanName = incMatch[1].trim().replace(/^\.\//, '');
+          if (!cleanName.endsWith('.tex')) cleanName += '.tex';
+          if (cleanName in files) {
+            expandFile(cleanName, new Set(visited));
+            continue;
+          }
+        }
+        lines.push({ file: fileName, line: idx + 1, raw: rawLine });
       }
-      return match;
-    });
+    };
 
+    expandFile(entryFile);
     return {
-      fullText: expanded,
-      files: files
+      fullText: lines.map(l => l.raw).join('\n'),
+      lines,
+      files
     };
   }
 
@@ -327,6 +357,17 @@ export class CompilerClient {
                        docText.match(/{\\bfseries\\Large\s+([^}]+)\\par}/s);
     if (titleMatch) {
       title = this.cleanLatex(titleMatch[1]).replace(/\s+/g, ' ').trim();
+    }
+
+    // Running Header (venue from \markboth or documentclass, fallback to manuscript title)
+    let venueHeader = '';
+    const markMatch = docText.match(/\\markboth\{([^}]*)\}/);
+    if (markMatch && markMatch[1].trim()) {
+      venueHeader = this.cleanLatex(markMatch[1]);
+    } else if (/\{revtex4-2\}/i.test(docText)) {
+      venueHeader = 'PHYSICAL REVIEW LETTERS MANUSCRIPT';
+    } else if (/\{IEEEtran\}/i.test(docText)) {
+      venueHeader = title.toUpperCase();
     }
 
     // Authors
@@ -353,16 +394,70 @@ export class CompilerClient {
       keywords = this.cleanLatex(kwMatch[1]).trim();
     }
 
-    return { title, authors, abstract, keywords };
+    return { title, venueHeader, authors, abstract, keywords };
   }
 
-  // Parse sections, paragraphs, figures, math, drop-caps, and equations into renderable blocks
-  parseDocumentBlocks(docText, files) {
-    const blocks = [];
-    const lines = docText.split('\n');
+  // Parse sections, paragraphs, figures, tables, algorithms, code listings, TOC, math, drop-caps, and equations
+  parseDocumentBlocks(resolvedDoc, files, isTwoColumn = false) {
+    const lineObjs = Array.isArray(resolvedDoc?.lines)
+      ? resolvedDoc.lines
+      : String(resolvedDoc || '').split('\n').map((raw, i) => ({ file: 'main.tex', line: i + 1, raw }));
 
-    // 1. Parse BibTeX database if references.bib is present
-    const bibMap = this.parseBibEntries(files['references.bib'] || '');
+    // 1. Merge ALL .bib files in workspace
+    const allBibText = Object.entries(files || {})
+      .filter(([f, c]) => f.endsWith('.bib') && typeof c === 'string')
+      .map(([, c]) => c)
+      .join('\n');
+    const bibMap = this.parseBibEntries(allBibText);
+
+    // Pre-pass: Build real labelMap (\label{...} -> resolved number) and tocEntries
+    const labelMap = {};
+    const tocEntries = [];
+    let pCh = 0, pSec = 0, pSub = 0, pEq = 0, pFig = 0, pTab = 0, pAlg = 0, pThm = 0;
+    let lastCounter = '1';
+    for (const entry of lineObjs) {
+      const l = entry.raw.replace(/(^|[^\\])%.*$/, '$1').trim();
+      if (/\\chapter\*?\{([^}]+)\}/.test(l)) {
+        pCh++; pSec = 0; pSub = 0;
+        lastCounter = `${pCh}`;
+        tocEntries.push({ level: 0, num: `${pCh}`, title: this.cleanLatex(l.match(/\\chapter\*?\{([^}]+)\}/)[1]), file: entry.file, line: entry.line });
+      } else if (/\\section\*?\{([^}]+)\}/.test(l)) {
+        pSec++; pSub = 0;
+        const secNum = isTwoColumn ? this.toRoman(pSec) : (pCh > 0 ? `${pCh}.${pSec}` : `${pSec}`);
+        lastCounter = secNum;
+        tocEntries.push({ level: 1, num: secNum, title: this.cleanLatex(l.match(/\\section\*?\{([^}]+)\}/)[1]), file: entry.file, line: entry.line });
+      } else if (/\\subsection\*?\{([^}]+)\}/.test(l)) {
+        pSub++;
+        const subNum = isTwoColumn ? `${this.toRoman(pSec)}.${pSub}` : `${pCh > 0 ? `${pCh}.` : ''}${pSec}.${pSub}`;
+        lastCounter = subNum;
+        tocEntries.push({ level: 2, num: subNum, title: this.cleanLatex(l.match(/\\subsection\*?\{([^}]+)\}/)[1]), file: entry.file, line: entry.line });
+      } else if (/\\begin\{(?:equation|align)\}/.test(l)) {
+        pEq++;
+        lastCounter = `${pEq}`;
+      } else if (/\\begin\{figure\}/.test(l)) {
+        pFig++;
+        lastCounter = `${pFig}`;
+      } else if (/\\begin\{table\}/.test(l)) {
+        pTab++;
+        lastCounter = isTwoColumn ? this.toRoman(pTab) : `${pTab}`;
+      } else if (/\\begin\{algorithm\}/.test(l)) {
+        pAlg++;
+        lastCounter = `${pAlg}`;
+      } else if (/\\begin\{(?:theorem|lemma|definition)\}/.test(l)) {
+        pThm++;
+        lastCounter = `${pThm}`;
+      }
+      for (const lm of l.matchAll(/\\label\{([^}]+)\}/g)) {
+        labelMap[lm[1].trim()] = lastCounter;
+      }
+    }
+
+    const resolveRefs = (str) => String(str || '')
+      .replace(/\\eqref\{([^}]+)\}/g, (m, k) => `(${labelMap[k.trim()] || '1'})`)
+      .replace(/\\(?:ref|autoref)\{([^}]+)\}/g, (m, k) => labelMap[k.trim()] || '1')
+      .replace(/\\pageref\{([^}]+)\}/g, () => '1');
+
+    const blocks = [];
     const citationOrder = [];
     const getCitationNum = (key) => {
       const cleanKey = key.trim();
@@ -375,21 +470,20 @@ export class CompilerClient {
     };
 
     let currentParagraph = [];
-    let inEquation = false;
-    let equationLines = [];
-    let inTable = false;
-    let tableLines = [];
-    let inFigure = false;
-    let figureLines = [];
-    let inTheorem = false;
-    let theoremLines = [];
-    let inProof = false;
-    let proofLines = [];
-    let inEnumerate = false;
-    let enumCounter = 1;
+    let paraLoc = { file: 'main.tex', line: 1 };
+    let inEquation = false, equationLines = [], eqLoc = null;
+    let inTable = false, inTableEnv = 'table', tableLines = [], tabLoc = null;
+    let inFigure = false, figureLines = [], figLoc = null;
+    let inTheorem = false, theoremEnv = 'Theorem', theoremLines = [], thmLoc = null;
+    let inProof = false, proofLines = [], prfLoc = null;
+    let inAlgorithm = false, algLines = [], algLoc = null;
+    let inCode = false, codeLines = [], codeCaption = '', codeLoc = null;
+    let inBio = false, bioLines = [], bioName = '', bioLoc = null;
+    let inEnumerate = false, enumCounter = 1;
+    let skipEnv = null;
 
     const resolveCitationsInText = (str) => {
-      return str.replace(/\\(?:cite|citep|citet)\{([^}]+)\}/g, (m, keys) => {
+      return resolveRefs(str).replace(/\\(?:cite|citep|citet)\{([^}]+)\}/g, (m, keys) => {
         const nums = keys.split(',').map(k => getCitationNum(k.trim())).filter(n => n > 0);
         return nums.length > 0 ? `[${nums.join(', ')}]` : '[1]';
       });
@@ -397,21 +491,24 @@ export class CompilerClient {
 
     const flushParagraph = () => {
       if (currentParagraph.length > 0) {
-        let rawText = currentParagraph.join(' ').trim();
+        const rawText = currentParagraph.join(' ').trim();
         if (rawText) {
-          // Check for IEEE drop-caps
           const dropMatch = rawText.match(/\\IEEEPARstart\{([A-Z])\}\{([^}]+)\}(.*)/);
           if (dropMatch) {
             blocks.push({
               type: 'dropcap',
               letter: dropMatch[1],
               restWord: dropMatch[2],
-              text: this.cleanLatex(resolveCitationsInText(dropMatch[3]))
+              text: this.cleanLatex(resolveCitationsInText(dropMatch[3])),
+              file: paraLoc.file,
+              line: paraLoc.line
             });
           } else {
             blocks.push({
               type: 'paragraph',
-              text: this.cleanLatex(resolveCitationsInText(rawText))
+              text: this.cleanLatex(resolveCitationsInText(rawText)),
+              file: paraLoc.file,
+              line: paraLoc.line
             });
           }
         }
@@ -419,43 +516,130 @@ export class CompilerClient {
       }
     };
 
-    for (let i = 0; i < lines.length; i++) {
-      let line = lines[i].trim();
-
-      // Skip comments
+    for (let i = 0; i < lineObjs.length; i++) {
+      const loc = lineObjs[i];
+      const line = loc.raw.trim();
       if (line.startsWith('%')) continue;
 
-      // Check Figure Environment
+      if (skipEnv) {
+        if (line.includes(`\\end{${skipEnv}}`)) skipEnv = null;
+        continue;
+      }
+      if (line.includes('\\begin{abstract}') || line.includes('\\begin{IEEEkeywords}')) {
+        const env = line.includes('abstract') ? 'abstract' : 'IEEEkeywords';
+        if (!line.includes(`\\end{${env}}`)) skipEnv = env;
+        flushParagraph();
+        continue;
+      }
+
+      if (line.includes('\\tableofcontents')) {
+        flushParagraph();
+        if (tocEntries.length > 0) {
+          blocks.push({ type: 'toc', entries: tocEntries, file: loc.file, line: loc.line });
+        }
+        continue;
+      }
+
+      // Figure Environment
       if (line.includes('\\begin{figure}')) {
         flushParagraph();
-        inFigure = true;
-        figureLines = [];
+        inFigure = true; figureLines = []; figLoc = loc;
         continue;
       }
       if (inFigure) {
         if (line.includes('\\end{figure}')) {
           inFigure = false;
           const figBlock = this.parseFigureBlock(figureLines);
-          if (figBlock) blocks.push(figBlock);
+          if (figBlock) blocks.push({ ...figBlock, file: figLoc.file, line: figLoc.line });
           continue;
         }
         figureLines.push(line);
         continue;
       }
 
-      // Check Theorem Environment
-      if (line.includes('\\begin{theorem}') || line.includes('\\begin{lemma}')) {
+      // Algorithm Environment
+      if (line.includes('\\begin{algorithm}')) {
         flushParagraph();
+        inAlgorithm = true; algLines = []; algLoc = loc;
+        continue;
+      }
+      if (inAlgorithm) {
+        if (line.includes('\\end{algorithm}')) {
+          inAlgorithm = false;
+          blocks.push(this.parseAlgorithmBlock(algLines, algLoc));
+          continue;
+        }
+        algLines.push(line);
+        continue;
+      }
+
+      // Code Listing Environment
+      if (line.includes('\\begin{lstlisting}')) {
+        flushParagraph();
+        inCode = true; codeLines = []; codeLoc = loc;
+        const capM = line.match(/caption\s*=\s*\{?([^},\]]+)\}?/);
+        codeCaption = capM ? this.cleanLatex(capM[1]) : 'Code Listing';
+        continue;
+      }
+      if (inCode) {
+        if (line.includes('\\end{lstlisting}')) {
+          inCode = false;
+          blocks.push({ type: 'code', caption: codeCaption, lines: codeLines.slice(0, 14), file: codeLoc.file, line: codeLoc.line });
+          continue;
+        }
+        codeLines.push(loc.raw);
+        continue;
+      }
+
+      // IEEEbiography Environment
+      if (line.includes('\\begin{IEEEbiography}')) {
+        flushParagraph();
+        inBio = true; bioLines = []; bioLoc = loc;
+        const nm = line.match(/\{([^}]+)\}\s*$/);
+        bioName = nm ? this.cleanLatex(nm[1]) : 'Author';
+        continue;
+      }
+      if (inBio) {
+        if (line.includes('\\end{IEEEbiography}')) {
+          inBio = false;
+          blocks.push({ type: 'biography', name: bioName, text: this.cleanLatex(resolveCitationsInText(bioLines.join(' '))), file: bioLoc.file, line: bioLoc.line });
+          continue;
+        }
+        bioLines.push(line);
+        continue;
+      }
+
+      // Theorem / Lemma / Definition Environment
+      if (/\\begin\{(theorem|lemma|definition)\}/.test(line)) {
+        flushParagraph();
+        const kind = line.match(/\\begin\{(theorem|lemma|definition)\}/)[1];
+        const envTitle = kind.charAt(0).toUpperCase() + kind.slice(1);
+        const singleMatch = line.match(new RegExp(`\\\\begin\\{${kind}\\}(?:\\[[^\\]]*\\])?([\\s\\S]*?)\\\\end\\{${kind}\\}`));
+        if (singleMatch) {
+          blocks.push({
+            type: 'theorem',
+            envType: envTitle,
+            text: this.cleanLatex(resolveCitationsInText(singleMatch[1])),
+            file: loc.file,
+            line: loc.line
+          });
+          continue;
+        }
         inTheorem = true;
+        theoremEnv = envTitle;
         theoremLines = [];
+        thmLoc = loc;
         continue;
       }
       if (inTheorem) {
-        if (line.includes('\\end{theorem}') || line.includes('\\end{lemma}')) {
+        if (/\\end\{(theorem|lemma|definition)\}/.test(line)) {
           inTheorem = false;
           blocks.push({
             type: 'theorem',
-            text: this.cleanLatex(resolveCitationsInText(theoremLines.join(' ')))
+            envType: theoremEnv,
+            text: this.cleanLatex(resolveCitationsInText(theoremLines.join(' '))),
+            file: thmLoc.file,
+            line: thmLoc.line
           });
           continue;
         }
@@ -463,11 +647,10 @@ export class CompilerClient {
         continue;
       }
 
-      // Check Proof Environment
+      // Proof Environment
       if (line.includes('\\begin{proof}')) {
         flushParagraph();
-        inProof = true;
-        proofLines = [];
+        inProof = true; proofLines = []; prfLoc = loc;
         continue;
       }
       if (inProof) {
@@ -475,7 +658,9 @@ export class CompilerClient {
           inProof = false;
           blocks.push({
             type: 'proof',
-            text: this.cleanLatex(resolveCitationsInText(proofLines.join(' ')))
+            text: this.cleanLatex(resolveCitationsInText(proofLines.join(' '))),
+            file: prfLoc.file,
+            line: prfLoc.line
           });
           continue;
         }
@@ -483,11 +668,10 @@ export class CompilerClient {
         continue;
       }
 
-      // Check Equation Environment
+      // Equation Environment
       if (line.includes('\\begin{equation}') || line.includes('\\begin{align}') || line.startsWith('\\[')) {
         flushParagraph();
-        inEquation = true;
-        equationLines = [];
+        inEquation = true; equationLines = []; eqLoc = loc;
         continue;
       }
       if (inEquation) {
@@ -495,7 +679,9 @@ export class CompilerClient {
           inEquation = false;
           blocks.push({
             type: 'equation',
-            text: equationLines.join(' ').replace(/\\label\{[^}]*\}/g, '').trim()
+            text: equationLines.join(' ').replace(/\\label\{[^}]*\}/g, '').trim(),
+            file: eqLoc.file,
+            line: eqLoc.line
           });
           continue;
         }
@@ -503,31 +689,36 @@ export class CompilerClient {
         continue;
       }
 
-      // Check Table Environment
-      if (line.includes('\\begin{table}') || line.includes('\\begin{tabular}')) {
+      // Table Environment
+      if (!inTable && (line.includes('\\begin{table}') || line.includes('\\begin{tabular}'))) {
         flushParagraph();
         inTable = true;
-        tableLines = [];
+        inTableEnv = line.includes('\\begin{table}') ? 'table' : 'tabular';
+        tableLines = [line];
+        tabLoc = loc;
         continue;
       }
       if (inTable) {
-        if (line.includes('\\end{table}') || line.includes('\\end{tabular}')) {
+        tableLines.push(line);
+        if (line.includes(`\\end{${inTableEnv}}`)) {
           inTable = false;
+          const capLine = tableLines.find(t => /\\caption\{/.test(t));
+          const capMatch = capLine ? capLine.match(/\\caption\{([^}]+)\}/) : null;
           blocks.push({
             type: 'table',
-            rows: this.parseTableRows(tableLines)
+            caption: capMatch ? this.cleanLatex(capMatch[1]) : 'Data Summary',
+            rows: this.parseTableRows(tableLines),
+            file: tabLoc.file,
+            line: tabLoc.line
           });
-          continue;
         }
-        tableLines.push(line);
         continue;
       }
 
-      // Check Enumerate Environment
+      // Enumerate Environment
       if (line.includes('\\begin{enumerate}')) {
         flushParagraph();
-        inEnumerate = true;
-        enumCounter = 1;
+        inEnumerate = true; enumCounter = 1;
         continue;
       }
       if (line.includes('\\end{enumerate}')) {
@@ -540,7 +731,7 @@ export class CompilerClient {
       const chMatch = line.match(/\\chapter\*?\{([^}]+)\}/);
       if (chMatch) {
         flushParagraph();
-        blocks.push({ type: 'chapter', title: this.cleanLatex(chMatch[1]) });
+        blocks.push({ type: 'chapter', title: this.cleanLatex(chMatch[1]), file: loc.file, line: loc.line });
         continue;
       }
 
@@ -548,7 +739,7 @@ export class CompilerClient {
       const secMatch = line.match(/\\section\*?\{([^}]+)\}/);
       if (secMatch) {
         flushParagraph();
-        blocks.push({ type: 'section', title: this.cleanLatex(secMatch[1]) });
+        blocks.push({ type: 'section', title: this.cleanLatex(secMatch[1]), file: loc.file, line: loc.line });
         continue;
       }
 
@@ -556,7 +747,7 @@ export class CompilerClient {
       const subMatch = line.match(/\\subsection\*?\{([^}]+)\}/);
       if (subMatch) {
         flushParagraph();
-        blocks.push({ type: 'subsection', title: this.cleanLatex(subMatch[1]) });
+        blocks.push({ type: 'subsection', title: this.cleanLatex(subMatch[1]), file: loc.file, line: loc.line });
         continue;
       }
 
@@ -564,7 +755,7 @@ export class CompilerClient {
       const subsubMatch = line.match(/\\subsubsection\*?\{([^}]+)\}/);
       if (subsubMatch) {
         flushParagraph();
-        blocks.push({ type: 'subsubsection', title: this.cleanLatex(subsubMatch[1]) });
+        blocks.push({ type: 'subsubsection', title: this.cleanLatex(subsubMatch[1]), file: loc.file, line: loc.line });
         continue;
       }
 
@@ -573,9 +764,9 @@ export class CompilerClient {
         flushParagraph();
         const itemText = this.cleanLatex(resolveCitationsInText(line.replace(/^\\item\s*/, '')));
         if (inEnumerate) {
-          blocks.push({ type: 'enumItem', num: enumCounter++, text: itemText });
+          blocks.push({ type: 'enumItem', num: enumCounter++, text: itemText, file: loc.file, line: loc.line });
         } else {
-          blocks.push({ type: 'item', text: itemText });
+          blocks.push({ type: 'item', text: itemText, file: loc.file, line: loc.line });
         }
         continue;
       }
@@ -584,15 +775,18 @@ export class CompilerClient {
       if (line.startsWith('\\documentclass') || line.startsWith('\\usepackage') ||
           line.startsWith('\\geometry') || line.startsWith('\\begin{document}') ||
           line.startsWith('\\end{document}') || line.startsWith('\\maketitle') ||
-          line.startsWith('\\tableofcontents') || line.startsWith('\\listoffigures') ||
-          line.startsWith('\\listoftables') || line.startsWith('\\newpage') ||
+          line.startsWith('\\listoffigures') || line.startsWith('\\listoftables') ||
+          line.startsWith('\\newpage') || line.startsWith('\\clearpage') ||
           line.startsWith('\\pagestyle') || line.startsWith('\\bibliographystyle') ||
-          line.startsWith('\\bibliography')) {
+          line.startsWith('\\bibliography') || line.startsWith('\\title{') ||
+          line.startsWith('\\author{') || line.startsWith('\\date{') ||
+          line.startsWith('\\markboth{')) {
         continue;
       }
 
       // Regular text line
       if (line.length > 0) {
+        if (currentParagraph.length === 0) paraLoc = loc;
         currentParagraph.push(line);
       } else {
         flushParagraph();
@@ -601,59 +795,72 @@ export class CompilerClient {
 
     flushParagraph();
 
-    // 2. Build structured References block
+    // 2. Build structured References block using full BibTeX metadata
     const resolvedReferences = [];
+    const formatRef = (num, key, bib) => ({
+      num,
+      key,
+      author: bib.author,
+      title: bib.title,
+      venue: bib.venue,
+      volume: bib.volume || '',
+      pages: bib.pages || '',
+      year: bib.year || '',
+      doi: bib.doi || '',
+      eprint: bib.eprint || ''
+    });
+
     if (citationOrder.length > 0) {
       for (let i = 0; i < citationOrder.length; i++) {
         const key = citationOrder[i];
         const bib = bibMap[key] || {
-          author: 'A. Author et al.',
+          author: 'Author',
           title: key.replace(/_/g, ' '),
-          venue: 'Research Conference',
-          year: '2024'
+          venue: 'Referenced Work',
+          year: ''
         };
-        resolvedReferences.push({
-          num: i + 1,
-          key,
-          author: bib.author,
-          title: bib.title,
-          venue: bib.venue,
-          year: bib.year
-        });
+        resolvedReferences.push(formatRef(i + 1, key, bib));
       }
     } else if (Object.keys(bibMap).length > 0) {
-      // If no citations in text but .bib exists, include top entries
       let num = 1;
       for (const [key, bib] of Object.entries(bibMap)) {
-        resolvedReferences.push({
-          num: num++,
-          key,
-          author: bib.author,
-          title: bib.title,
-          venue: bib.venue,
-          year: bib.year
-        });
-        if (num > 6) break;
+        resolvedReferences.push(formatRef(num++, key, bib));
       }
     }
 
     if (resolvedReferences.length > 0) {
-      blocks.push({ type: 'references', items: resolvedReferences });
+      blocks.push({ type: 'references', items: resolvedReferences, file: 'references.bib', line: 1 });
     }
 
     return blocks;
   }
 
   parseFigureBlock(lines) {
-    let imagePath = '';
-    let caption = 'System architecture and evaluation results.';
+    const imagePaths = [];
+    let caption = 'Figure.';
     for (const l of lines) {
       const imgM = l.match(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/);
-      if (imgM) imagePath = imgM[1].trim();
+      if (imgM) imagePaths.push(imgM[1].trim());
       const capM = l.match(/\\caption\{([^}]+)\}/);
       if (capM) caption = this.cleanLatex(capM[1].trim());
     }
-    return { type: 'figure', imagePath, caption };
+    return { type: 'figure', imagePath: imagePaths[0] || '', imagePaths, caption };
+  }
+
+  parseAlgorithmBlock(lines, loc) {
+    let caption = 'Algorithm';
+    const steps = [];
+    for (const raw of lines) {
+      const l = raw.trim();
+      const capM = l.match(/\\caption\{([^}]+)\}/);
+      if (capM) { caption = this.cleanLatex(capM[1]); continue; }
+      if (/^\\(?:begin|end)\{algorithmic\}|^\\label\{/.test(l)) continue;
+      const cleaned = this.cleanLatex(
+        l.replace(/^\\(State|Require|Ensure|For|EndFor|If|EndIf|Return)\b/g, (_, kw) => `${kw}: `)
+      );
+      if (cleaned) steps.push(cleaned);
+    }
+    return { type: 'algorithm', caption, steps, file: loc.file, line: loc.line };
   }
 
   parseBibEntries(bibContent) {
@@ -665,17 +872,21 @@ export class CompilerClient {
       const key = match[2].trim();
       const body = match[3];
 
-      const titleMatch = body.match(/title\s*=\s*[\"{](.*?)[\"}],?/i);
-      const authorMatch = body.match(/author\s*=\s*[\"{](.*?)[\"}],?/i);
-      const yearMatch = body.match(/year\s*=\s*[\"{]?(.*?)[\"}],?/i);
-      const venueMatch = body.match(/(?:journal|booktitle|publisher)\s*=\s*[\"{](.*?)[\"}],?/i);
+      const grab = (re) => {
+        const m = body.match(re);
+        return m ? m[1].trim().replace(/[{}]/g, '') : '';
+      };
 
       entries[key] = {
         key,
-        title: titleMatch ? titleMatch[1].trim().replace(/[{}]/g, '') : 'Academic Paper',
-        author: authorMatch ? authorMatch[1].trim().replace(/[{}]/g, '') : 'Author et al.',
-        year: yearMatch ? yearMatch[1].trim() : '',
-        venue: venueMatch ? venueMatch[1].trim().replace(/[{}]/g, '') : 'Proc. IEEE'
+        title: grab(/title\s*=\s*[\"{](.*?)[\"}],?/i) || 'Untitled',
+        author: grab(/author\s*=\s*[\"{](.*?)[\"}],?/i) || 'Author',
+        year: grab(/year\s*=\s*[\"{]?(\d{4})[\"}],?/i),
+        venue: grab(/(?:journal|booktitle|publisher)\s*=\s*[\"{](.*?)[\"}],?/i) || 'Publication',
+        volume: grab(/volume\s*=\s*[\"{]?(.*?)[\"}],?/i),
+        pages: grab(/pages\s*=\s*[\"{]?(.*?)[\"}],?/i),
+        doi: grab(/doi\s*=\s*[\"{]?(.*?)[\"}],?/i),
+        eprint: grab(/eprint\s*=\s*[\"{]?(.*?)[\"}],?/i)
       };
     }
     return entries;
@@ -940,13 +1151,28 @@ export class CompilerClient {
     let tableCounter = 1;
     let figCounter = 1;
     let secCounter = 1;
+    let algCounter = 1;
+    const envCounters = {};
 
-    // Running header & footer
+    const recordSync = (pNum, x, pdfY, w, h, b) => {
+      if (!synctexBlocks || !b?.file || !b?.line) return;
+      synctexBlocks.push({
+        page: pNum,
+        file: b.file,
+        line: b.line,
+        x,
+        y: Math.max(0, pageHeight - pdfY - 12),
+        w: w || colWidth,
+        h: Math.max(16, h || 18)
+      });
+    };
+
+    // Running header & footer using manuscript metadata (never hardcoded)
     const drawHeader = (p, pNum) => {
       const isOdd = pNum % 2 !== 0;
-      const headerTitle = isOdd
-        ? "IEEE TRANSACTIONS ON INDUSTRIAL INFORMATICS, VOL. 20, NO. 4, 2024"
-        : (metadata.title ? metadata.title.toUpperCase().substring(0, 60) : "RESEARCH ARTICLE");
+      const oddHeader = metadata.venueHeader || (metadata.title ? metadata.title.toUpperCase().substring(0, 62) : 'RESEARCH MANUSCRIPT');
+      const evenHeader = metadata.title ? metadata.title.toUpperCase().substring(0, 62) : 'RESEARCH MANUSCRIPT';
+      const headerTitle = isOdd ? oddHeader : evenHeader;
 
       p.drawText(headerTitle, {
         x: leftMargin, y: pageHeight - 34, size: 7.5, font: timesItalic, color: rgb(0.35, 0.35, 0.35)
@@ -965,7 +1191,7 @@ export class CompilerClient {
     drawHeader(curPage, pageNum);
 
     // Title (Centered)
-    const titleLines = this.wrapText(metadata.title || "Untitled IEEE Document", timesBold, 17, pageWidth - leftMargin * 2);
+    const titleLines = this.wrapText(metadata.title || "Untitled Document", timesBold, 17, pageWidth - leftMargin * 2);
     let titleY = pageHeight - 75;
     for (const tl of titleLines) {
       const w = timesBold.widthOfTextAtSize(tl, 17);
@@ -974,7 +1200,7 @@ export class CompilerClient {
     }
 
     // Authors (Centered)
-    const authorLines = this.wrapText(metadata.authors || "Abdul Halim", timesRoman, 9.5, pageWidth - leftMargin * 2);
+    const authorLines = this.wrapText(metadata.authors || "Author", timesRoman, 9.5, pageWidth - leftMargin * 2);
     let authY = titleY - 8;
     for (const al of authorLines) {
       const w = timesRoman.widthOfTextAtSize(al, 9.5);
@@ -1006,11 +1232,10 @@ export class CompilerClient {
       col1Y -= 12;
     }
 
-    // Parse all user blocks with dynamic citation & figure resolution
-    const blocks = this.parseDocumentBlocks(resolvedDoc.fullText, resolvedDoc.files);
+    const blocks = this.parseDocumentBlocks(resolvedDoc, resolvedDoc.files, true);
 
     const checkColumnBreak = (neededHeight) => {
-      let currentY = currentCol === 1 ? col1Y : col2Y;
+      const currentY = currentCol === 1 ? col1Y : col2Y;
       if (currentY - neededHeight < 55) {
         if (currentCol === 1) {
           currentCol = 2;
@@ -1026,34 +1251,51 @@ export class CompilerClient {
     };
 
     for (const b of blocks) {
-      if (b.type === 'section') {
-        checkColumnBreak(36);
+      if (b.type === 'toc') {
+        checkColumnBreak(40);
         let x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
+        y -= 10;
+        curPage.drawText("CONTENTS", { x, y, size: 9, font: timesBold });
         y -= 12;
-
+        for (const entry of (b.entries || []).slice(0, 12)) {
+          checkColumnBreak(12);
+          x = currentCol === 1 ? col1X : col2X;
+          y = currentCol === 1 ? col1Y : col2Y;
+          curPage.drawText(`${entry.num}. ${entry.title}`.substring(0, 44), {
+            x: x + entry.level * 8, y, size: 8, font: timesRoman, color: rgb(0.2, 0.2, 0.2)
+          });
+          y -= 10.5;
+          if (currentCol === 1) col1Y = y; else col2Y = y;
+        }
+        y -= 6;
+        if (currentCol === 1) col1Y = y; else col2Y = y;
+      } else if (b.type === 'section') {
+        checkColumnBreak(36);
+        const x = currentCol === 1 ? col1X : col2X;
+        let y = currentCol === 1 ? col1Y : col2Y;
+        y -= 12;
+        recordSync(pageNum, x, y, colWidth, 20, b);
         const secTitle = `${this.toRoman(secCounter++)}. ${b.title.toUpperCase()}`;
         curPage.drawText(secTitle, { x, y, size: 9.5, font: timesBold, color: rgb(0, 0, 0) });
         y -= 14;
-
         if (currentCol === 1) col1Y = y; else col2Y = y;
         isFirstParaAfterHeading = true;
       } else if (b.type === 'subsection') {
         checkColumnBreak(28);
-        let x = currentCol === 1 ? col1X : col2X;
+        const x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
         y -= 9;
-
+        recordSync(pageNum, x, y, colWidth, 16, b);
         curPage.drawText(b.title, { x, y, size: 9, font: timesBold, color: rgb(0.12, 0.12, 0.12) });
         y -= 12;
-
         if (currentCol === 1) col1Y = y; else col2Y = y;
         isFirstParaAfterHeading = true;
       } else if (b.type === 'dropcap') {
-        // True IEEE Drop-Caps formatting (24pt initial capital with 8.5pt bold second word)
         checkColumnBreak(50);
         let x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
+        recordSync(pageNum, x, y, colWidth, 30, b);
 
         const capLetter = b.letter;
         const restWord = b.restWord.toUpperCase();
@@ -1078,7 +1320,6 @@ export class CompilerClient {
             checkColumnBreak(12);
             x = currentCol === 1 ? col1X : col2X;
             y = currentCol === 1 ? col1Y : col2Y;
-
             const lineX = lineIdx === 0 ? x + capWidth : x;
             curPage.drawText(line, { x: lineX, y, size: 8.5, font: timesRoman, color: rgb(0.1, 0.1, 0.1) });
             y -= 11.2;
@@ -1096,9 +1337,9 @@ export class CompilerClient {
         let firstLine = true;
         for (const line of lines) {
           checkColumnBreak(12);
-          let x = currentCol === 1 ? col1X : col2X;
+          const x = currentCol === 1 ? col1X : col2X;
           let y = currentCol === 1 ? col1Y : col2Y;
-
+          if (firstLine) recordSync(pageNum, x, y, colWidth, Math.min(80, lines.length * 11), b);
           const lineX = firstLine && indent > 0 ? x + indent : x;
           curPage.drawText(line, { x: lineX, y, size: 8.5, font: timesRoman, color: rgb(0.1, 0.1, 0.1) });
           y -= 11.2;
@@ -1112,75 +1353,36 @@ export class CompilerClient {
         isFirstParaAfterHeading = false;
       } else if (b.type === 'equation') {
         checkColumnBreak(36);
-        let x = currentCol === 1 ? col1X : col2X;
+        const x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
-
         y -= 4;
+        recordSync(pageNum, x, y, colWidth, 24, b);
         const eqText = this.translateMathSymbols(b.text);
         const eqNum = `(${eqCounter++})`;
-
         const eqWidth = timesItalic.widthOfTextAtSize(eqText.substring(0, 42), 9);
         const centerX = Math.max(x + 10, x + (colWidth - eqWidth) / 2 - 15);
         curPage.drawText(eqText.substring(0, 42), { x: centerX, y: y - 10, size: 9, font: timesItalic, color: rgb(0, 0, 0) });
         curPage.drawText(eqNum, { x: x + colWidth - 22, y: y - 10, size: 8.5, font: timesRoman, color: rgb(0.2, 0.2, 0.2) });
-
         y -= 24;
         if (currentCol === 1) col1Y = y; else col2Y = y;
         isFirstParaAfterHeading = false;
       } else if (b.type === 'figure') {
         checkColumnBreak(110);
-        let x = currentCol === 1 ? col1X : col2X;
+        const x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
-
         y -= 6;
-        let embedded = false;
+        recordSync(pageNum, x, y, colWidth, 65, b);
 
-        // Check if an image is in project files
-        if (b.imagePath && resolvedDoc.files[b.imagePath]) {
-          const imgData = resolvedDoc.files[b.imagePath];
-          try {
-            let imgObj = null;
-            if (typeof imgData === 'string' && imgData.startsWith('data:image/png;base64,')) {
-              imgObj = await pdfDoc.embedPng(imgData.split(';base64,')[1]);
-            } else if (typeof imgData === 'string' && (imgData.startsWith('data:image/jpeg;base64,') || imgData.startsWith('data:image/jpg;base64,'))) {
-              imgObj = await pdfDoc.embedJpg(imgData.split(';base64,')[1]);
-            }
+        y = await this.drawFigureAsset(pdfDoc, curPage, resolvedDoc.files, b.imagePath, {
+          x, y, width: colWidth, maxH: 100, boxH: 48, fontSize: 7.5, timesItalic, rgb
+        });
 
-            if (imgObj) {
-              const dims = imgObj.scaleToFit(colWidth - 10, 100);
-              curPage.drawImage(imgObj, {
-                x: x + (colWidth - dims.width) / 2,
-                y: y - dims.height,
-                width: dims.width,
-                height: dims.height
-              });
-              y -= (dims.height + 6);
-              embedded = true;
-            }
-          } catch (e) {
-            embedded = false;
-          }
-        }
-
-        if (!embedded) {
-          curPage.drawRectangle({
-            x: x + 4, y: y - 54, width: colWidth - 8, height: 48,
-            color: rgb(0.97, 0.98, 0.99), borderColor: rgb(0.75, 0.8, 0.88), borderWidth: 0.8
-          });
-          curPage.drawText(`Figure Asset: ${b.imagePath || 'unspecified'}`, {
-            x: x + 12, y: y - 34, size: 7.5, font: timesItalic, color: rgb(0.35, 0.42, 0.52)
-          });
-          y -= 62;
-        }
-
-        // Caption
         const capLines = this.wrapText(`Fig. ${figCounter++}. ` + b.caption, timesRoman, 7.8, colWidth);
         for (const cl of capLines) {
           curPage.drawText(cl, { x, y, size: 7.8, font: timesRoman, color: rgb(0.15, 0.15, 0.15) });
           y -= 9.5;
         }
         y -= 8;
-
         if (currentCol === 1) col1Y = y; else col2Y = y;
         isFirstParaAfterHeading = false;
       } else if (b.type === 'theorem') {
@@ -1188,8 +1390,10 @@ export class CompilerClient {
         let x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
         y -= 6;
-
-        curPage.drawText("Theorem 1.", { x, y, size: 8.5, font: timesBold, color: rgb(0, 0, 0) });
+        recordSync(pageNum, x, y, colWidth, 28, b);
+        const envLabel = b.envType || 'Theorem';
+        envCounters[envLabel] = (envCounters[envLabel] || 0) + 1;
+        curPage.drawText(`${envLabel} ${envCounters[envLabel]}.`, { x, y, size: 8.5, font: timesBold, color: rgb(0, 0, 0) });
         const thmLines = this.wrapText(b.text, timesItalic, 8.5, colWidth - 10);
         y -= 11;
         for (const tl of thmLines) {
@@ -1208,7 +1412,7 @@ export class CompilerClient {
         let x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
         y -= 6;
-
+        recordSync(pageNum, x, y, colWidth, 28, b);
         curPage.drawText("Proof:", { x, y, size: 8.5, font: timesItalic, color: rgb(0, 0, 0) });
         const prfLines = this.wrapText(b.text, timesRoman, 8.5, colWidth - 10);
         y -= 11;
@@ -1220,7 +1424,6 @@ export class CompilerClient {
           y -= 11;
           if (currentCol === 1) col1Y = y; else col2Y = y;
         }
-        // Q.E.D. End-of-proof square
         curPage.drawRectangle({
           x: x + colWidth - 12, y: y + 2, width: 6, height: 6,
           borderColor: rgb(0.1, 0.1, 0.1), borderWidth: 1
@@ -1230,60 +1433,80 @@ export class CompilerClient {
         isFirstParaAfterHeading = false;
       } else if (b.type === 'table') {
         checkColumnBreak(70);
-        let x = currentCol === 1 ? col1X : col2X;
+        const x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
-
         y -= 6;
-        const cap = `TABLE ${this.toRoman(tableCounter++)}: EXPERIMENTAL RESULTS`;
-        curPage.drawText(cap, { x: x + 18, y, size: 7.5, font: timesBold });
+        recordSync(pageNum, x, y, colWidth, 55, b);
+        const capText = `TABLE ${this.toRoman(tableCounter++)}: ${(b.caption || 'DATA SUMMARY').toUpperCase()}`.substring(0, 48);
+        curPage.drawText(capText, { x: x + 4, y, size: 7.5, font: timesBold });
         y -= 8;
-
-        // Toprule
         curPage.drawLine({ start: { x, y }, end: { x: x + colWidth, y }, thickness: 1.2 });
         y -= 11;
 
-        for (let r = 0; r < Math.min(b.rows.length, 6); r++) {
+        for (let r = 0; r < Math.min(b.rows.length, 8); r++) {
           const row = b.rows[r];
           const isHeader = r === 0;
           const font = isHeader ? timesBold : timesRoman;
           const cellText = row.join('   ').substring(0, 44);
-
           curPage.drawText(cellText, { x: x + 4, y, size: 7.5, font, color: rgb(0.08, 0.08, 0.08) });
           y -= 11;
-
           if (isHeader) {
             curPage.drawLine({ start: { x, y: y + 3 }, end: { x: x + colWidth, y: y + 3 }, thickness: 0.5 });
           }
         }
-
-        // Bottomrule
         curPage.drawLine({ start: { x, y: y + 3 }, end: { x: x + colWidth, y: y + 3 }, thickness: 1.2 });
         y -= 8;
         if (currentCol === 1) col1Y = y; else col2Y = y;
         isFirstParaAfterHeading = false;
-      } else if (b.type === 'enumItem') {
-        checkColumnBreak(14);
+      } else if (b.type === 'algorithm' || b.type === 'code') {
+        checkColumnBreak(60);
         let x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
-
-        const numStr = `${b.num})`;
-        curPage.drawText(numStr, { x, y, size: 8.5, font: timesBold });
-        const lines = this.wrapText(b.text, timesRoman, 8.5, colWidth - 16);
-        for (let l = 0; l < lines.length; l++) {
-          const lineX = l === 0 ? x + 15 : x + 15;
-          curPage.drawText(lines[l], { x: lineX, y, size: 8.5, font: timesRoman });
-          y -= 11;
+        y -= 6;
+        recordSync(pageNum, x, y, colWidth, 45, b);
+        const title = b.type === 'algorithm'
+          ? `Algorithm ${algCounter++}: ${b.caption}`
+          : `Listing: ${b.caption}`;
+        curPage.drawText(title.substring(0, 46), { x, y, size: 8, font: timesBold });
+        y -= 8;
+        curPage.drawLine({ start: { x, y }, end: { x: x + colWidth, y }, thickness: 0.8 });
+        y -= 10;
+        const bodyLines = (b.steps || b.lines || []).slice(0, 10);
+        for (const bl of bodyLines) {
+          checkColumnBreak(11);
+          x = currentCol === 1 ? col1X : col2X;
+          y = currentCol === 1 ? col1Y : col2Y;
+          curPage.drawText(String(bl).substring(0, 48), { x: x + 6, y, size: 7.5, font: timesRoman });
+          y -= 10;
+          if (currentCol === 1) col1Y = y; else col2Y = y;
         }
+        curPage.drawLine({ start: { x, y: y + 3 }, end: { x: x + colWidth, y: y + 3 }, thickness: 0.8 });
+        y -= 8;
         if (currentCol === 1) col1Y = y; else col2Y = y;
-      } else if (b.type === 'item') {
-        checkColumnBreak(14);
+      } else if (b.type === 'biography') {
+        checkColumnBreak(40);
         let x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
-
-        curPage.drawText("-", { x, y, size: 10, font: timesBold });
-        const lines = this.wrapText(b.text, timesRoman, 8.5, colWidth - 14);
-        for (let l = 0; l < lines.length; l++) {
-          curPage.drawText(lines[l], { x: x + 12, y, size: 8.5, font: timesRoman });
+        y -= 8;
+        recordSync(pageNum, x, y, colWidth, 30, b);
+        const bioLines = this.wrapText(`${b.name}: ${b.text}`, timesRoman, 7.8, colWidth);
+        for (const bl of bioLines) {
+          checkColumnBreak(11);
+          x = currentCol === 1 ? col1X : col2X;
+          y = currentCol === 1 ? col1Y : col2Y;
+          curPage.drawText(bl, { x, y, size: 7.8, font: timesRoman, color: rgb(0.15, 0.15, 0.15) });
+          y -= 10;
+          if (currentCol === 1) col1Y = y; else col2Y = y;
+        }
+      } else if (b.type === 'enumItem' || b.type === 'item') {
+        checkColumnBreak(14);
+        const x = currentCol === 1 ? col1X : col2X;
+        let y = currentCol === 1 ? col1Y : col2Y;
+        recordSync(pageNum, x, y, colWidth, 16, b);
+        curPage.drawText(b.type === 'enumItem' ? `${b.num})` : "-", { x, y, size: 8.5, font: timesBold });
+        const lines = this.wrapText(b.text, timesRoman, 8.5, colWidth - 16);
+        for (const line of lines) {
+          curPage.drawText(line, { x: x + 14, y, size: 8.5, font: timesRoman });
           y -= 11;
         }
         if (currentCol === 1) col1Y = y; else col2Y = y;
@@ -1291,13 +1514,12 @@ export class CompilerClient {
         checkColumnBreak(45);
         let x = currentCol === 1 ? col1X : col2X;
         let y = currentCol === 1 ? col1Y : col2Y;
-
         y -= 12;
         curPage.drawText("REFERENCES", { x: x + 65, y, size: 9, font: timesBold, color: rgb(0, 0, 0) });
         y -= 14;
 
         for (const ref of b.items) {
-          const refStr = `[${ref.num}] ${ref.author}, "${ref.title}," in ${ref.venue}, ${ref.year}.`;
+          const refStr = this.formatReferenceString(ref);
           const lines = this.wrapText(refStr, timesRoman, 7.8, colWidth);
           for (const line of lines) {
             checkColumnBreak(10);
@@ -1314,17 +1536,74 @@ export class CompilerClient {
     }
   }
 
+  formatReferenceString(ref) {
+    const parts = [`[${ref.num}] ${ref.author}, "${ref.title},"`];
+    if (ref.venue) parts.push(`in ${ref.venue}`);
+    if (ref.volume) parts.push(`vol. ${ref.volume}`);
+    if (ref.pages) parts.push(`pp. ${ref.pages}`);
+    if (ref.year) parts.push(`${ref.year}`);
+    if (ref.doi) parts.push(`DOI: ${ref.doi}`);
+    else if (ref.eprint) parts.push(`arXiv:${ref.eprint}`);
+    return parts.join(', ') + '.';
+  }
+
+  async drawFigureAsset(pdfDoc, page, files, imagePath, { x, y, width, maxH, boxH, fontSize, timesItalic, rgb }) {
+    if (imagePath && files[imagePath]) {
+      const imgData = files[imagePath];
+      try {
+        let imgObj = null;
+        if (typeof imgData === 'string' && imgData.startsWith('data:image/png;base64,')) {
+          imgObj = await pdfDoc.embedPng(imgData.split(';base64,')[1]);
+        } else if (typeof imgData === 'string' && (imgData.startsWith('data:image/jpeg;base64,') || imgData.startsWith('data:image/jpg;base64,'))) {
+          imgObj = await pdfDoc.embedJpg(imgData.split(';base64,')[1]);
+        }
+        if (imgObj) {
+          const dims = imgObj.scaleToFit(width - 10, maxH);
+          page.drawImage(imgObj, {
+            x: x + (width - dims.width) / 2,
+            y: y - dims.height,
+            width: dims.width,
+            height: dims.height
+          });
+          return y - (dims.height + 8);
+        }
+      } catch {}
+    }
+
+    page.drawRectangle({
+      x: x + 4, y: y - (boxH + 6), width: width - 8, height: boxH,
+      color: rgb(0.97, 0.98, 0.99), borderColor: rgb(0.75, 0.8, 0.88), borderWidth: 0.8
+    });
+    page.drawText(`Figure Asset: ${imagePath || 'unspecified'}`, {
+      x: x + 12, y: y - Math.round(boxH * 0.65), size: fontSize, font: timesItalic, color: rgb(0.35, 0.42, 0.52)
+    });
+    return y - (boxH + 14);
+  }
+
   toRoman(num) {
     const romans = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
     return romans[num - 1] || `${num}`;
   }
 
   // --- RENDER DYNAMIC REPORT / BUBT THESIS DOCUMENT ---
-  async renderDynamicReportDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb }) {
+  async renderDynamicReportDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb }, synctexBlocks = []) {
     const pageWidth = 595.28;
     const pageHeight = 841.89;
     const margin = 72;
     const contentWidth = pageWidth - margin * 2;
+
+    const recordSync = (pNum, pdfY, h, b) => {
+      if (!synctexBlocks || !b?.file || !b?.line) return;
+      synctexBlocks.push({
+        page: pNum,
+        file: b.file,
+        line: b.line,
+        x: margin,
+        y: Math.max(0, pageHeight - pdfY - 12),
+        w: contentWidth,
+        h: Math.max(16, h || 18)
+      });
+    };
 
     const addReportPage = (headerTitle = null) => {
       const p = pdfDoc.addPage([pageWidth, pageHeight]);
@@ -1413,35 +1692,60 @@ export class CompilerClient {
       }
     }
 
-    // Parse blocks from all chapters/sections with citations and images
-    const blocks = this.parseDocumentBlocks(resolvedDoc.fullText, resolvedDoc.files);
+    const blocks = this.parseDocumentBlocks(resolvedDoc, resolvedDoc.files, false);
 
     let curPage = isBookOrReport ? addReportPage(metadata.title) : p1;
     let curY = isBookOrReport ? pageHeight - 85 : Math.min(pageHeight - 280, pageHeight - 180);
     let eqCounter = 1;
     let tableCounter = 1;
     let figCounter = 1;
+    let algCounter = 1;
+    const envCounters = {};
 
     for (const b of blocks) {
-      if (curY < 75 || b.type === 'chapter') {
-        curPage = addReportPage(b.title || metadata.title);
+      if (curY < 75 || b.type === 'chapter' || b.type === 'toc') {
+        curPage = addReportPage(b.type === 'toc' ? 'TABLE OF CONTENTS' : (b.title || metadata.title));
         curY = pageHeight - 85;
       }
 
-      if (b.type === 'chapter') {
+      const pNum = pdfDoc.getPageCount();
+
+      if (b.type === 'toc') {
+        curPage.drawText('TABLE OF CONTENTS', { x: margin, y: curY, size: 16, font: timesBold });
+        curY -= 24;
+        for (const entry of (b.entries || []).slice(0, 32)) {
+          if (curY < 65) {
+            curPage = addReportPage('TABLE OF CONTENTS');
+            curY = pageHeight - 85;
+          }
+          const indent = entry.level * 14;
+          curPage.drawText(`${entry.num}   ${entry.title}`.substring(0, 72), {
+            x: margin + indent,
+            y: curY,
+            size: entry.level === 0 ? 11 : 10,
+            font: entry.level === 0 ? timesBold : timesRoman,
+            color: rgb(0.12, 0.12, 0.12)
+          });
+          curY -= 16;
+        }
+      } else if (b.type === 'chapter') {
         curY -= 15;
+        recordSync(pNum, curY, 26, b);
         curPage.drawText(b.title, { x: margin, y: curY, size: 18, font: timesBold, color: rgb(0, 0, 0) });
         curY -= 28;
       } else if (b.type === 'section') {
         curY -= 12;
+        recordSync(pNum, curY, 20, b);
         curPage.drawText(b.title, { x: margin, y: curY, size: 13, font: timesBold, color: rgb(0.1, 0.1, 0.1) });
         curY -= 20;
       } else if (b.type === 'subsection') {
         curY -= 8;
+        recordSync(pNum, curY, 16, b);
         curPage.drawText(b.title, { x: margin, y: curY, size: 11.5, font: timesBold, color: rgb(0.2, 0.2, 0.2) });
         curY -= 16;
       } else if (b.type === 'paragraph' || b.type === 'dropcap') {
         const lines = this.wrapText(b.text, timesRoman, 10.5, contentWidth);
+        recordSync(pNum, curY, Math.min(90, lines.length * 16), b);
         for (const line of lines) {
           if (curY < 65) {
             curPage = addReportPage(metadata.title);
@@ -1453,9 +1757,9 @@ export class CompilerClient {
         curY -= 8;
       } else if (b.type === 'equation') {
         curY -= 6;
+        recordSync(pNum, curY, 30, b);
         const eqText = this.translateMathSymbols(b.text);
-        const eqNum = `(3.${eqCounter++})`;
-
+        const eqNum = `(${eqCounter++})`;
         curPage.drawRectangle({
           x: margin + 10, y: curY - 22, width: contentWidth - 20, height: 26,
           color: rgb(0.98, 0.98, 0.99), borderColor: rgb(0.88, 0.90, 0.94), borderWidth: 0.5
@@ -1467,80 +1771,85 @@ export class CompilerClient {
           x: margin + contentWidth - 45, y: curY - 15, size: 9.5, font: timesRoman, color: rgb(0.2, 0.2, 0.2)
         });
         curY -= 36;
+      } else if (b.type === 'theorem') {
+        curY -= 8;
+        recordSync(pNum, curY, 26, b);
+        const envLabel = b.envType || 'Theorem';
+        envCounters[envLabel] = (envCounters[envLabel] || 0) + 1;
+        curPage.drawText(`${envLabel} ${envCounters[envLabel]}.`, { x: margin, y: curY, size: 10.5, font: timesBold });
+        curY -= 15;
+        const tLines = this.wrapText(b.text, timesItalic, 10.2, contentWidth - 16);
+        for (const tl of tLines) {
+          if (curY < 65) { curPage = addReportPage(metadata.title); curY = pageHeight - 85; }
+          curPage.drawText(tl, { x: margin + 12, y: curY, size: 10.2, font: timesItalic });
+          curY -= 15;
+        }
+        curY -= 6;
+      } else if (b.type === 'proof') {
+        curY -= 6;
+        recordSync(pNum, curY, 24, b);
+        curPage.drawText('Proof.', { x: margin, y: curY, size: 10.2, font: timesItalic });
+        curY -= 14;
+        const pLines = this.wrapText(b.text, timesRoman, 10.2, contentWidth - 16);
+        for (const pl of pLines) {
+          if (curY < 65) { curPage = addReportPage(metadata.title); curY = pageHeight - 85; }
+          curPage.drawText(pl, { x: margin + 12, y: curY, size: 10.2, font: timesRoman });
+          curY -= 15;
+        }
+        curY -= 6;
       } else if (b.type === 'figure') {
         if (curY < 140) {
           curPage = addReportPage(metadata.title);
           curY = pageHeight - 85;
         }
         curY -= 10;
-
-        let embedded = false;
-        if (b.imagePath && resolvedDoc.files[b.imagePath]) {
-          const imgData = resolvedDoc.files[b.imagePath];
-          try {
-            let imgObj = null;
-            if (typeof imgData === 'string' && imgData.startsWith('data:image/png;base64,')) {
-              imgObj = await pdfDoc.embedPng(imgData.split(';base64,')[1]);
-            } else if (typeof imgData === 'string' && (imgData.startsWith('data:image/jpeg;base64,') || imgData.startsWith('data:image/jpg;base64,'))) {
-              imgObj = await pdfDoc.embedJpg(imgData.split(';base64,')[1]);
-            }
-
-            if (imgObj) {
-              const dims = imgObj.scaleToFit(contentWidth - 40, 140);
-              curPage.drawImage(imgObj, {
-                x: margin + (contentWidth - dims.width) / 2,
-                y: curY - dims.height,
-                width: dims.width,
-                height: dims.height
-              });
-              curY -= (dims.height + 10);
-              embedded = true;
-            }
-          } catch (e) {
-            embedded = false;
-          }
-        }
-
-        if (!embedded) {
-          curPage.drawRectangle({
-            x: margin + 20, y: curY - 70, width: contentWidth - 40, height: 64,
-            color: rgb(0.98, 0.99, 1.0), borderColor: rgb(0.78, 0.84, 0.92), borderWidth: 1
-          });
-          curPage.drawText(`Figure Asset: ${b.imagePath || 'unspecified'}`, {
-            x: margin + 35, y: curY - 42, size: 9.5, font: timesItalic, color: rgb(0.3, 0.38, 0.48)
-          });
-          curY -= 80;
-        }
-
+        recordSync(pdfDoc.getPageCount(), curY, 80, b);
+        curY = await this.drawFigureAsset(pdfDoc, curPage, resolvedDoc.files, b.imagePath, {
+          x: margin, y: curY, width: contentWidth, maxH: 140, boxH: 64, fontSize: 9.5, timesItalic, rgb
+        });
         const cap = `Figure ${figCounter++}: ${b.caption}`;
         curPage.drawText(cap, { x: margin + 20, y: curY, size: 9.5, font: timesItalic, color: rgb(0.15, 0.15, 0.15) });
         curY -= 20;
       } else if (b.type === 'table') {
         curY -= 10;
-        const cap = `Table ${tableCounter++}: Data Summary`;
-        curPage.drawText(cap, { x: margin + 20, y: curY, size: 9.5, font: timesBold });
+        recordSync(pNum, curY, 65, b);
+        const cap = `Table ${tableCounter++}: ${b.caption || 'Data Summary'}`;
+        curPage.drawText(cap, { x: margin + 10, y: curY, size: 9.5, font: timesBold });
         curY -= 12;
-
         curPage.drawLine({ start: { x: margin, y: curY }, end: { x: margin + contentWidth, y: curY }, thickness: 1.2 });
         curY -= 14;
-
-        for (let r = 0; r < Math.min(b.rows.length, 6); r++) {
+        for (let r = 0; r < Math.min(b.rows.length, 8); r++) {
           const row = b.rows[r];
           const isHeader = r === 0;
-          const font = isHeader ? timesBold : timesRoman;
-          const cellText = row.join('       ').substring(0, 75);
-
-          curPage.drawText(cellText, { x: margin + 10, y: curY, size: 9.5, font, color: rgb(0.1, 0.1, 0.1) });
+          curPage.drawText(row.join('       ').substring(0, 75), {
+            x: margin + 10, y: curY, size: 9.5, font: isHeader ? timesBold : timesRoman, color: rgb(0.1, 0.1, 0.1)
+          });
           curY -= 15;
-
           if (isHeader) {
             curPage.drawLine({ start: { x: margin, y: curY + 4 }, end: { x: margin + contentWidth, y: curY + 4 }, thickness: 0.5 });
           }
         }
-
         curPage.drawLine({ start: { x: margin, y: curY + 4 }, end: { x: margin + contentWidth, y: curY + 4 }, thickness: 1.2 });
         curY -= 14;
+      } else if (b.type === 'algorithm' || b.type === 'code') {
+        curY -= 10;
+        recordSync(pNum, curY, 60, b);
+        const title = b.type === 'algorithm'
+          ? `Algorithm ${algCounter++}: ${b.caption}`
+          : `Listing: ${b.caption}`;
+        curPage.drawText(title, { x: margin, y: curY, size: 10, font: timesBold });
+        curY -= 12;
+        curPage.drawLine({ start: { x: margin, y: curY }, end: { x: margin + contentWidth, y: curY }, thickness: 0.8 });
+        curY -= 14;
+        for (const bl of (b.steps || b.lines || []).slice(0, 14)) {
+          if (curY < 65) { curPage = addReportPage(metadata.title); curY = pageHeight - 85; }
+          curPage.drawText(String(bl).substring(0, 80), { x: margin + 10, y: curY, size: 9.2, font: timesRoman });
+          curY -= 13;
+        }
+        curPage.drawLine({ start: { x: margin, y: curY + 4 }, end: { x: margin + contentWidth, y: curY + 4 }, thickness: 0.8 });
+        curY -= 12;
       } else if (b.type === 'item' || b.type === 'enumItem') {
+        recordSync(pNum, curY, 16, b);
         const prefix = b.type === 'enumItem' ? `${b.num}.` : "-";
         const lines = this.wrapText(b.text, timesRoman, 10.5, contentWidth - 25);
         curPage.drawText(prefix, { x: margin + 6, y: curY, size: 10.5, font: timesBold });
@@ -1555,12 +1864,10 @@ export class CompilerClient {
       } else if (b.type === 'references') {
         curPage = addReportPage("BIBLIOGRAPHY");
         curY = pageHeight - 85;
-
         curPage.drawText("BIBLIOGRAPHY", { x: margin, y: curY, size: 18, font: timesBold });
         curY -= 28;
-
         for (const ref of b.items) {
-          const refStr = `[${ref.num}] ${ref.author}, "${ref.title}," in ${ref.venue}, ${ref.year}.`;
+          const refStr = this.formatReferenceString(ref);
           const lines = this.wrapText(refStr, timesRoman, 10, contentWidth - 20);
           for (const line of lines) {
             if (curY < 65) {
@@ -1576,14 +1883,15 @@ export class CompilerClient {
     }
   }
 
-  // Real Submission Pre-Flight Validator
-  runPreflightChecks(project, pdfBytes = null) {
+  // Domain-Specific Submission Pre-Flight Validator
+  runPreflightChecks(project, pdfBytes = null, profile = 'general') {
     const files = project?.files || {};
     const mainFile = project?.mainFile || 'main.tex';
     const { errors, warnings } = this.validateProject(files, mainFile);
     const resolved = this.resolveDocumentContent(files, mainFile);
     const meta = this.extractMetadata(resolved.fullText, files);
 
+    const hasTodoCite = /\\cite\{[^}]*TODO:/i.test(resolved.fullText);
     const checks = [
       {
         label: `Main document (${mainFile}) syntax & environments`,
@@ -1601,9 +1909,11 @@ export class CompilerClient {
         detail: meta.abstract ? `${meta.abstract.split(/\s+/).length} words` : 'No abstract found'
       },
       {
-        label: 'Citations & cross-references resolved',
-        passed: warnings.length === 0,
-        detail: warnings.length === 0 ? 'All \\cite and \\ref keys resolved' : `${warnings.length} unresolved reference(s)`
+        label: 'Citations, assets & cross-references resolved',
+        passed: warnings.length === 0 && !hasTodoCite,
+        detail: hasTodoCite
+          ? 'Unresolved \\cite{TODO:...} placeholder present'
+          : (warnings.length === 0 ? 'All \\cite, \\ref, and figure paths resolved' : `${warnings.length} warning(s)`)
       },
       {
         label: 'PDF output binary generated',
@@ -1611,6 +1921,29 @@ export class CompilerClient {
         detail: pdfBytes ? `${(pdfBytes.byteLength / 1024).toFixed(1)} KB compiled` : 'Compile PDF before submission'
       }
     ];
+
+    if (profile === 'ieee') {
+      const hasIeeeKeywords = /\\begin\{IEEEkeywords\}|Keywords:/i.test(resolved.fullText);
+      const isTwoCol = /twocolumn|IEEEtran|revtex4-2/i.test(resolved.fullText);
+      checks.push({
+        label: 'IEEE Index Terms (\\begin{IEEEkeywords}) & 2-column class',
+        passed: hasIeeeKeywords && isTwoCol,
+        detail: hasIeeeKeywords && isTwoCol
+          ? 'IEEE keywords & 2-column format present'
+          : (!isTwoCol ? 'Use IEEEtran/twocolumn class' : 'Add \\begin{IEEEkeywords}...\\end{IEEEkeywords}')
+      });
+    } else if (profile === 'bubt') {
+      const chapterCount = (resolved.fullText.match(/\\chapter\*?\{/g) || []).length;
+      const usesUnicode = /[\u0980-\u09FF]/.test(resolved.fullText);
+      const engineOk = !usesUnicode || ['xelatex', 'lualatex'].includes(project?.engine);
+      checks.push({
+        label: 'Thesis chapters & Unicode engine check',
+        passed: chapterCount >= 3 && engineOk,
+        detail: !engineOk
+          ? 'Select XeLaTeX/LuaLaTeX for Bangla/Unicode thesis text'
+          : `${chapterCount} chapter(s) detected`
+      });
+    }
 
     return {
       allPassed: checks.every(c => c.passed),
