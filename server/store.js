@@ -409,14 +409,15 @@ function getProjectPath(projectId) {
 }
 
 export function listProjects(user = null) {
+  if (!user) return [];
   ensureDirs();
   const files = fs.readdirSync(PROJECTS_DIR).filter(f => f.endsWith('.json'));
   const summaries = [];
-  const userEmail = user?.email ? user.email.toLowerCase() : '';
+  const userEmail = user.email ? user.email.toLowerCase() : '';
   for (const f of files) {
     try {
       const p = JSON.parse(fs.readFileSync(path.join(PROJECTS_DIR, f), 'utf-8'));
-      const isOwned = !p.ownerId || (user && p.ownerId === user.id);
+      const isOwned = Boolean(p.ownerId && p.ownerId === user.id);
       const isCollab = Boolean(userEmail && Array.isArray(p.collaborators) &&
         p.collaborators.some(c => String(c.email || '').toLowerCase() === userEmail));
       if (!isOwned && !isCollab) continue;
@@ -428,7 +429,7 @@ export function listProjects(user = null) {
         engine: p.engine || 'pdflatex',
         fileCount: Object.keys(p.files || {}).filter(k => !k.endsWith('.gitkeep')).length,
         updatedAt: p.updatedAt || p.createdAt || Date.now(),
-        ownerName: p.ownerName || 'Workspace Owner',
+        ownerName: p.ownerName || user.name || 'Owner',
         collaboratorsCount: (p.collaborators || []).length,
         accessRole: isOwned ? 'owner' : (p.collaborators.find(c => String(c.email || '').toLowerCase() === userEmail)?.role || 'view')
       });
@@ -452,7 +453,6 @@ export function resolveProjectAccess(project, user = null, shareToken = '') {
     return project.shareAccess === 'view' ? 'view' : 'edit';
   }
 
-  if (!project.ownerId) return 'edit';
   return null;
 }
 
@@ -501,7 +501,7 @@ export function createProject(payload, ownerUser = null) {
     activeFile: payload.activeFile || payload.mainFile || Object.keys(files)[0] || 'main.tex',
     openTabs: payload.openTabs || [payload.activeFile || payload.mainFile || 'main.tex'],
     ownerId: ownerUser?.id || null,
-    ownerName: ownerUser?.name || payload.ownerName || 'Workspace Owner',
+    ownerName: ownerUser?.name || payload.ownerName || 'Author',
     ownerEmail: ownerUser?.email || payload.ownerEmail || '',
     shareToken,
     shareAccess: payload.shareAccess || 'edit',
@@ -512,7 +512,7 @@ export function createProject(payload, ownerUser = null) {
         id: 'snap_' + now,
         timestamp: now,
         title: 'Project Created',
-        author: ownerUser?.name || 'Workspace Owner',
+        author: ownerUser?.name || 'Author',
         files: JSON.parse(JSON.stringify(files))
       }
     ],

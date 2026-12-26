@@ -109,10 +109,35 @@ function readJsonBody(req, limitBytes = 25 * 1024 * 1024) {
   });
 }
 
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const out = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) {
+      try { out[k] = decodeURIComponent(v); } catch { out[k] = v; }
+    }
+  }
+  return out;
+}
+
 function getAuthToken(req) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
-  return null;
+  const cookies = parseCookies(req);
+  return cookies.latexleaf_session || null;
+}
+
+function setSessionCookie(res, token) {
+  if (!token) return;
+  res.setHeader('Set-Cookie', `latexleaf_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+}
+
+function clearSessionCookie(res) {
+  res.setHeader('Set-Cookie', 'latexleaf_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
 }
 
 const server = http.createServer(async (req, res) => {
@@ -147,22 +172,26 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && pathname === '/api/auth/register') {
         const body = await readJsonBody(req);
         const result = registerUser(body, { userAgent: req.headers['user-agent'] });
+        if (result.success && result.token) setSessionCookie(res, result.token);
         return sendJson(res, result.success ? 200 : 400, result);
       }
 
       if (req.method === 'POST' && pathname === '/api/auth/login') {
         const body = await readJsonBody(req);
         const result = loginUser(body, { userAgent: req.headers['user-agent'] });
+        if (result.success && result.token) setSessionCookie(res, result.token);
         return sendJson(res, result.success ? 200 : 401, result);
       }
 
       if (req.method === 'GET' && pathname === '/api/auth/me') {
-        const user = getUserByToken(getAuthToken(req));
-        return sendJson(res, 200, { user });
+        const tok = getAuthToken(req);
+        const user = getUserByToken(tok);
+        return sendJson(res, 200, user ? { user, token: tok } : { user: null });
       }
 
       if (req.method === 'POST' && pathname === '/api/auth/logout') {
         logoutToken(getAuthToken(req));
+        clearSessionCookie(res);
         return sendJson(res, 200, { success: true });
       }
 
@@ -186,6 +215,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && pathname === '/api/auth/recover') {
         const body = await readJsonBody(req);
         const result = recoverPasswordWithKey(body, { userAgent: req.headers['user-agent'] });
+        if (result.success && result.token) setSessionCookie(res, result.token);
         return sendJson(res, result.success ? 200 : 400, result);
       }
 
@@ -208,6 +238,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'DELETE' && pathname === '/api/auth/account') {
         const body = await readJsonBody(req);
         const result = deleteUserAccount(getAuthToken(req), body.password || '');
+        if (result.success) clearSessionCookie(res);
         return sendJson(res, result.success ? 200 : 400, result);
       }
 
@@ -304,8 +335,11 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (req.method === 'POST' && pathname === '/api/projects') {
-        const body = await readJsonBody(req);
         const user = getUserByToken(getAuthToken(req));
+        if (!user) {
+          return sendJson(res, 401, { error: 'Please sign in to save projects on the server.' });
+        }
+        const body = await readJsonBody(req);
         const project = createProject(body, user);
         return sendJson(res, 201, { project, accessRole: 'owner' });
       }
@@ -462,7 +496,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const reqPath = decodedPath === '/' || decodedPath === '' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  const isRootRequest = decodedPath === '/' || decodedPath === '';
+  let reqPath;
+  if (isRootRequest) {
+    const hasShareOrGuest = parsedUrl.searchParams.has('project') || parsedUrl.searchParams.has('guest');
+    const sessionUser = getUserByToken(getAuthToken(req));
+    reqPath = (sessionUser || hasShareOrGuest) ? 'index.html' : 'landing.html';
+  } else {
+    reqPath = decodedPath.replace(/^\/+/, '');
+  }
   const resolvedPath = path.resolve(ROOT_DIR, reqPath);
 
   if (resolvedPath !== ROOT_DIR && !resolvedPath.startsWith(ROOT_DIR + path.sep)) {

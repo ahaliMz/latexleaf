@@ -45,12 +45,12 @@ class LatexleafApp {
     this.loadSettings();
     this.syncAiSettingsUi();
 
-    // Wait for auth check, then load server workspace (respecting ?project=<id>&token=<shareToken> in URL)
+    // Wait for auth check, then load workspace (respecting ?project=<id>&token=<shareToken> in URL)
     await this.auth.readyPromise;
     const urlParams = new URLSearchParams(window.location.search);
     const requestedProject = urlParams.get('project');
     const shareToken = urlParams.get('token') || '';
-    await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken);
+    await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken, this.auth.currentUser);
     if (this.fileManager.lastWorkspaceError) {
       setTimeout(() => this.showToast(this.fileManager.lastWorkspaceError, 'error'), 300);
     }
@@ -63,16 +63,25 @@ class LatexleafApp {
       this.renderAuthUi(user);
       const nextId = user?.id || null;
       if (nextId !== initializedAuthUser) {
+        const wasSignedIn = Boolean(initializedAuthUser);
         initializedAuthUser = nextId;
-        if (!user && typeof localStorage !== 'undefined') {
-          try { localStorage.removeItem(this.fileManager.activeIdKey); } catch {}
+        if (!user && wasSignedIn) {
+          this.editor?.clearModels();
+          await this.fileManager.initServerWorkspace(null, null, '', null);
+          this.syncProjectTitleUi();
+          this.renderFileTree();
+          this.renderTabs();
+          this.renderEditorOrAsset(this.fileManager.activeFile, this.fileManager.getFile(this.fileManager.activeFile));
+          this.recompile(true);
+        } else if (user) {
+          this.editor?.clearModels();
+          await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken, user);
+          this.syncProjectTitleUi();
+          this.renderFileTree();
+          this.renderTabs();
+          this.renderEditorOrAsset(this.fileManager.activeFile, this.fileManager.getFile(this.fileManager.activeFile));
+          this.recompile(true);
         }
-        this.editor?.clearModels();
-        await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken);
-        this.syncProjectTitleUi();
-        this.renderFileTree();
-        this.renderTabs();
-        this.recompile(true);
       }
       this.connectProjectLiveSync();
       this.syncAccessUi();
@@ -106,7 +115,7 @@ class LatexleafApp {
     // Render initial workspace state
     this.renderFileTree();
     this.renderTabs();
-    this.editor.openFile(this.fileManager.activeFile, this.fileManager.getFile(this.fileManager.activeFile));
+    this.renderEditorOrAsset(this.fileManager.activeFile, this.fileManager.getFile(this.fileManager.activeFile));
     this.editor.renderReviewMarkers(this.fileManager.getReviewComments());
     this.syncAccessUi();
     this.updateWordCount();
@@ -279,7 +288,7 @@ class LatexleafApp {
         topUserLabel.style.display = 'inline';
       }
 
-      const hasCustomImg = Boolean(user.avatar && user.avatar !== 'assets/avatar.jpg');
+      const hasCustomImg = Boolean(user.avatar);
       if (topImg && topInit) {
         if (hasCustomImg) {
           topImg.src = user.avatar;
@@ -329,7 +338,9 @@ class LatexleafApp {
     if (badge) badge.style.display = readOnly ? 'inline-flex' : 'none';
     if (this.dom.projectTitle) this.dom.projectTitle.disabled = readOnly;
     if (this.dom.saveStatusText) {
-      this.dom.saveStatusText.textContent = readOnly ? 'Read-Only' : 'Saved';
+      this.dom.saveStatusText.textContent = readOnly
+        ? 'Read-Only'
+        : (this.fileManager.project?.isLocalDraft ? 'Local Draft' : 'Saved');
     }
     ['newFileBtn', 'newFolderBtn', 'uploadBtn', 'createCheckpointBtn', 'postReviewCommentBtn',
       'drawerMainDocSelect', 'resetProjectBtn', 'formatCodeBtn'].forEach(id => {
@@ -464,7 +475,7 @@ class LatexleafApp {
       const tmplKey = tmplSelect?.value || 'blank';
       try {
         this.editor?.clearModels();
-        await this.fileManager.createFromTemplate(tmplKey, customName, this.auth.token);
+        await this.fileManager.createFromTemplate(tmplKey, customName, this.auth.token, this.auth.currentUser);
         if (nameInput) nameInput.value = '';
         this.dom.projectsModal?.classList.remove('open');
         this.syncProjectTitleUi();
@@ -495,7 +506,8 @@ class LatexleafApp {
     };
 
     const refreshGuestClaimUi = () => {
-      const canClaim = Boolean(this.fileManager.project?.id && !this.fileManager.project?.ownerId);
+      const proj = this.fileManager.project;
+      const canClaim = Boolean(proj && (proj.isLocalDraft || !proj.ownerId));
       const wrapL = document.getElementById('studioClaimLoginWrap');
       const wrapS = document.getElementById('studioClaimSignupWrap');
       if (wrapL) wrapL.style.display = canClaim ? 'flex' : 'none';
@@ -514,13 +526,22 @@ class LatexleafApp {
       else studioTabRecover?.classList.add('active');
     };
 
-    const openAuthModal = (tab = 'login') => {
+    this.openAuthModal = (tab = 'login') => {
       this.closeAllPopovers();
       switchStudioAuthTab(tab);
       authModal?.classList.add('open');
     };
+    const openAuthModal = this.openAuthModal;
 
     document.getElementById('topbarSignInBtn')?.addEventListener('click', () => openAuthModal('login'));
+    document.getElementById('projectsSignInBtn')?.addEventListener('click', () => {
+      this.dom.projectsModal?.classList.remove('open');
+      openAuthModal('login');
+    });
+    document.getElementById('shareSignInBtn')?.addEventListener('click', () => {
+      document.getElementById('shareModal')?.classList.remove('open');
+      openAuthModal('login');
+    });
     document.getElementById('popoverAuthBtn')?.addEventListener('click', async () => {
       this.closeAllPopovers();
       if (this.auth.currentUser) {
@@ -544,9 +565,21 @@ class LatexleafApp {
     const maybeClaimGuestProject = async (checkboxId) => {
       const cb = document.getElementById(checkboxId);
       const proj = this.fileManager.project;
-      if (cb?.checked && proj?.id && !proj.ownerId) {
+      if (!cb?.checked || !proj) return;
+      if (proj.isLocalDraft) {
+        const created = await this.fileManager.createProjectOnServer({
+          name: proj.name || 'Untitled Document',
+          templateId: proj.templateId || 'blank',
+          engine: proj.engine || 'pdflatex',
+          mainFile: proj.mainFile || 'main.tex',
+          activeFile: proj.activeFile || 'main.tex',
+          files: proj.files
+        }, this.auth.token);
+        if (created) created.isLocalDraft = false;
+      } else if (proj.id && !proj.ownerId) {
         const claimed = await this.auth.claimGuestProject(proj.id);
         if (claimed?.success && claimed.project) {
+          claimed.project.isLocalDraft = false;
           this.fileManager.applyLoadedProject(claimed.project, false);
         }
       }
@@ -866,6 +899,10 @@ class LatexleafApp {
 
     // Settings Modal
     this.dom.settingsBtn?.addEventListener('click', () => this.dom.settingsModal?.classList.add('open'));
+    document.getElementById('statusEngineMode')?.addEventListener('click', () => {
+      this.dom.settingsModal?.classList.add('open');
+      setTimeout(() => this.dom.engineSelect?.focus(), 60);
+    });
     document.getElementById('drawerOpenSettingsBtn')?.addEventListener('click', () => {
       this.closeProjectMenu();
       this.dom.settingsModal?.classList.add('open');
@@ -1245,7 +1282,7 @@ class LatexleafApp {
       this.activateEditorNavTab();
     });
     document.getElementById('createCheckpointBtn')?.addEventListener('click', () => {
-      const author = this.auth.currentUser?.name || 'Workspace Owner';
+      const author = this.auth.currentUser?.name || 'Author';
       this.fileManager.createSnapshot(`Snapshot (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`, author);
       this.populateHistoryList();
       this.showToast('Version snapshot created');
@@ -1430,7 +1467,7 @@ class LatexleafApp {
     });
     this.fileManager.on('onTabsChanged', () => this.renderTabs());
     this.fileManager.on('onActiveFileChanged', ({ path, content }) => {
-      this.editor?.openFile(path, content);
+      this.renderEditorOrAsset(path, content);
       this.editor?.renderReviewMarkers(this.fileManager.getReviewComments());
       this.editor?.renderRemoteCursors(this.onlineMembers, this.fileManager.clientId);
       this.renderTabs();
@@ -1440,10 +1477,62 @@ class LatexleafApp {
     });
   }
 
+  renderEditorOrAsset(filePath, content) {
+    const assetPane = document.getElementById('assetPreviewPane');
+    const isBinaryImage = typeof content === 'string' && content.startsWith('data:image/');
+    if (isBinaryImage && assetPane && this.dom.editorContainer) {
+      this.dom.editorContainer.style.display = 'none';
+      assetPane.style.display = 'flex';
+      const nameEl = document.getElementById('assetPreviewName');
+      const infoEl = document.getElementById('assetPreviewInfo');
+      const imgEl = document.getElementById('assetPreviewImg');
+      const insBtn = document.getElementById('assetInsertCmdBtn');
+      const dlBtn = document.getElementById('assetDownloadBtn');
+      if (nameEl) nameEl.textContent = filePath;
+      if (infoEl) infoEl.textContent = `${Math.max(1, Math.round((content.length * 0.75) / 1024))} KB`;
+      if (imgEl) imgEl.src = content;
+      if (insBtn) {
+        insBtn.onclick = () => {
+          const mainDoc = this.fileManager.project?.mainFile || 'main.tex';
+          this.fileManager.openTab(mainDoc);
+          setTimeout(() => {
+            this.editor?.insertSnippet(`\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.8\\linewidth]{${filePath}}\n\\caption{Caption for ${filePath.split('/').pop()}}\n\\label{fig:${filePath.replace(/[^a-zA-Z0-9]/g, '_')}}\n\\end{figure}\n`);
+            this.showToast(`Inserted \\includegraphics{${filePath}}`, 'success');
+          }, 60);
+        };
+      }
+      if (dlBtn) dlBtn.onclick = () => this.fileManager.downloadSingleFile(filePath);
+    } else {
+      if (assetPane) assetPane.style.display = 'none';
+      if (this.dom.editorContainer) this.dom.editorContainer.style.display = '';
+      this.editor?.openFile(filePath, content);
+    }
+  }
+
   async openProjectsModal() {
     this.dom.projectsModal?.classList.add('open');
     const container = document.getElementById('projectsListContainer');
+    const authBanner = document.getElementById('projectsAuthBanner');
+    const heading = document.getElementById('projectsListHeading');
     if (!container) return;
+
+    const isAuthed = Boolean(this.auth.token && this.auth.currentUser);
+    if (authBanner) authBanner.style.display = isAuthed ? 'none' : 'block';
+    if (heading) heading.textContent = isAuthed ? 'Projects Saved on Server' : 'Current Local Draft';
+
+    if (!isAuthed) {
+      const p = this.fileManager.project;
+      container.innerHTML = p ? `
+        <div class="project-list-card active">
+          <div>
+            <div class="collab-member-name">${this.escapeHtml(p.name)} <span class="status-pill-green">Local Draft</span></div>
+            <div class="collab-member-meta">Stored locally in this browser · Engine: ${this.escapeHtml(p.engine || 'pdflatex')}</div>
+          </div>
+        </div>
+      ` : '<div class="modal-subtitle-muted">No local draft active.</div>';
+      return;
+    }
+
     container.innerHTML = '<div class="modal-subtitle-muted">Loading projects...</div>';
 
     try {
@@ -1519,6 +1608,13 @@ class LatexleafApp {
   updateShareModalUi() {
     const proj = this.fileManager.project;
     if (!proj) return;
+    const shareAuthBanner = document.getElementById('shareAuthRequiredBanner');
+    const shareControlsWrap = document.getElementById('shareControlsWrap');
+    const isLocalOnly = Boolean(proj.isLocalDraft);
+    if (shareAuthBanner) shareAuthBanner.style.display = isLocalOnly ? 'block' : 'none';
+    if (shareControlsWrap) shareControlsWrap.style.display = isLocalOnly ? 'none' : 'block';
+    if (isLocalOnly) return;
+
     const linkAccessSel = document.getElementById('shareLinkAccessSelect');
     if (linkAccessSel) {
       linkAccessSel.value = proj.shareAccess === 'view' ? 'view' : 'edit';
@@ -1534,8 +1630,8 @@ class LatexleafApp {
     if (!list) return;
     list.innerHTML = '';
 
-    const ownerName = this.auth.currentUser?.name || proj.ownerName || 'Workspace Owner';
-    const ownerEmail = this.auth.currentUser?.email || proj.ownerEmail || 'Local Workspace';
+    const ownerName = this.auth.currentUser?.name || proj.ownerName || 'Owner';
+    const ownerEmail = this.auth.currentUser?.email || proj.ownerEmail || '';
     const ownerInitials = ownerName.split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase() || 'ME';
 
     const ownerRow = document.createElement('div');
@@ -1745,7 +1841,7 @@ class LatexleafApp {
     }
     if (restoreBtn) {
       restoreBtn.onclick = () => {
-        const author = this.auth.currentUser?.name || 'Workspace Owner';
+        const author = this.auth.currentUser?.name || 'Author';
         this.fileManager.restoreSnapshot(snap.id, author);
         document.getElementById('historyModal')?.classList.remove('open');
         this.activateEditorNavTab();
@@ -1834,8 +1930,10 @@ class LatexleafApp {
     this.setStatus('Compiling LaTeX document...', true);
 
     try {
-      if (!this.fileManager.isReadOnly()) {
-        this.fileManager.setFileContent(this.fileManager.activeFile, this.editor.getValue(), true);
+      const activeTextPath = this.fileManager.activeFile;
+      const activeContent = this.fileManager.getFile(activeTextPath);
+      if (!this.fileManager.isReadOnly() && !(typeof activeContent === 'string' && activeContent.startsWith('data:image/'))) {
+        this.fileManager.setFileContent(activeTextPath, this.editor.getValue(), true);
       }
       const startTime = performance.now();
 
@@ -3204,7 +3302,7 @@ class LatexleafApp {
   syncAccountAvatarPreview(user) {
     const preview = document.getElementById('accountAvatarPreview');
     const initialsEl = document.getElementById('accountAvatarInitials');
-    const hasCustom = Boolean(user?.avatar && user.avatar !== 'assets/avatar.jpg');
+    const hasCustom = Boolean(user?.avatar);
     if (preview && initialsEl) {
       if (hasCustom) {
         preview.src = user.avatar;

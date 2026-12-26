@@ -550,8 +550,8 @@ export class CompilerClient {
         if (line.includes(`\\end{${skipEnv}}`)) skipEnv = null;
         continue;
       }
-      if (line.includes('\\begin{abstract}') || line.includes('\\begin{IEEEkeywords}')) {
-        const env = line.includes('abstract') ? 'abstract' : 'IEEEkeywords';
+      if (line.includes('\\begin{abstract}') || line.includes('\\begin{IEEEkeywords}') || line.includes('\\begin{titlepage}')) {
+        const env = line.includes('abstract') ? 'abstract' : line.includes('IEEEkeywords') ? 'IEEEkeywords' : 'titlepage';
         if (!line.includes(`\\end{${env}}`)) skipEnv = env;
         flushParagraph();
         continue;
@@ -742,7 +742,8 @@ export class CompilerClient {
           const capMatch = capLine ? capLine.match(/\\caption\{([^}]+)\}/) : null;
           blocks.push({
             type: 'table',
-            caption: capMatch ? this.cleanLatex(capMatch[1]) : 'Data Summary',
+            isFloatingTable: inTableEnv === 'table' || Boolean(capMatch),
+            caption: capMatch ? this.cleanLatex(capMatch[1]) : (inTableEnv === 'table' ? 'Data Summary' : ''),
             rows: this.parseTableRows(tableLines),
             file: tabLoc.file,
             line: tabLoc.line
@@ -982,7 +983,7 @@ export class CompilerClient {
   // Clean LaTeX macros to pure renderable text
   cleanLatex(str) {
     if (!str) return '';
-    let s = str.replace(/%.*$/gm, '');
+    let s = str.replace(/(^|[^\\])%.*$/gm, '$1').replace(/\\%/g, '%');
     s = s.replace(/\$([^$]+)\$/g, (m, math) => this.translateMathSymbols(math));
     s = s
       .replace(/\\textbf\{([^}]*)\}/g, '$1')
@@ -1892,14 +1893,16 @@ export class CompilerClient {
       } else if (b.type === 'table') {
         curY -= 10;
         recordSync(pNum, curY, 65, b);
-        const cap = `Table ${tableCounter++}: ${b.caption || 'Data Summary'}`;
-        curPage.drawText(cap, { x: margin + 10, y: curY, size: 9.5, font: timesBold });
-        curY -= 12;
-        curPage.drawLine({ start: { x: margin, y: curY }, end: { x: margin + contentWidth, y: curY }, thickness: 1.2 });
-        curY -= 14;
+        if (b.isFloatingTable !== false) {
+          const cap = `Table ${tableCounter++}: ${b.caption || 'Data Summary'}`;
+          curPage.drawText(cap, { x: margin + 10, y: curY, size: 9.5, font: timesBold });
+          curY -= 12;
+          curPage.drawLine({ start: { x: margin, y: curY }, end: { x: margin + contentWidth, y: curY }, thickness: 1.2 });
+          curY -= 14;
+        }
         for (let r = 0; r < Math.min(b.rows.length, 8); r++) {
           const row = b.rows[r];
-          const isHeader = r === 0;
+          const isHeader = b.isFloatingTable !== false && r === 0;
           curPage.drawText(row.join('       ').substring(0, 75), {
             x: margin + 10, y: curY, size: 9.5, font: isHeader ? timesBold : timesRoman, color: rgb(0.1, 0.1, 0.1)
           });
@@ -1908,7 +1911,9 @@ export class CompilerClient {
             curPage.drawLine({ start: { x: margin, y: curY + 4 }, end: { x: margin + contentWidth, y: curY + 4 }, thickness: 0.5 });
           }
         }
-        curPage.drawLine({ start: { x: margin, y: curY + 4 }, end: { x: margin + contentWidth, y: curY + 4 }, thickness: 1.2 });
+        if (b.isFloatingTable !== false) {
+          curPage.drawLine({ start: { x: margin, y: curY + 4 }, end: { x: margin + contentWidth, y: curY + 4 }, thickness: 1.2 });
+        }
         curY -= 14;
       } else if (b.type === 'algorithm' || b.type === 'code') {
         curY -= 10;

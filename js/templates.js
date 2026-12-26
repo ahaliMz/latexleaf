@@ -214,13 +214,13 @@ The demonstrated threshold crossing at $p_{\\mathrm{th}} \\approx 0.0488$ confir
     \\vspace{1.5cm}
     
     \\textbf{Submitted By:}\\\\
-    Abdul Halim (ID: 2021-1-60-001)\\\\
-    Co-Author Two (ID: 2021-1-60-002)\\\\
+    Lead Author (ID: [Student ID])\\\\
+    Co-Author Name (ID: [Student ID])\\\\
     \\vspace{1.2cm}
     
     \\textbf{Supervised By:}\\\\
-    Prof. Dr. Academic Supervisor\\\\
-    Professor, Department of CSE, BUBT\\\\
+    Supervisor Name\\\\
+    Faculty, Department of CSE, BUBT\\\\
     \\vfill
     {\\large \\today\\par}
 \\end{center}
@@ -265,7 +265,7 @@ The demonstrated threshold crossing at $p_{\\mathrm{th}} \\approx 0.0488$ confir
 \\chapter*{Declaration of Authorship}
 \\addcontentsline{toc}{chapter}{Declaration of Authorship}
 
-We hereby declare that this thesis entitled \\textbf{"An Intelligent Autonomous Edge Framework for Real-time Healthcare Diagnostics"} is our own original work completed under the supervision of \\textbf{Prof. Dr. Academic Supervisor}, Department of Computer Science and Engineering, Bangladesh University of Business and Technology (BUBT).
+We hereby declare that this thesis entitled \\textbf{"An Intelligent Autonomous Edge Framework for Real-time Healthcare Diagnostics"} is our own original work completed under the supervision of \\textbf{Supervisor Name}, Department of Computer Science and Engineering, Bangladesh University of Business and Technology (BUBT).
 
 Neither this thesis nor any part of it has been submitted elsewhere for the award of any degree, diploma, or qualification. All sources and external literature utilized in this research have been appropriately acknowledged and cited in accordance with academic ethics.
 
@@ -274,8 +274,8 @@ Neither this thesis nor any part of it has been submitted elsewhere for the awar
 \\noindent
 \\begin{tabular}{ll}
 \\makebox[2.5in]{\\hrulefill} & \\makebox[2.5in]{\\hrulefill} \\\\
-Abdul Halim & Co-Author Two \\\\
-ID: 2021-1-60-001 & ID: 2021-1-60-002 \\\\
+Lead Author & Co-Author Name \\\\
+ID: [Student ID] & ID: [Student ID] \\\\
 Dept. of CSE, BUBT & Dept. of CSE, BUBT \\\\
 \\end{tabular}
 `,
@@ -284,16 +284,16 @@ Dept. of CSE, BUBT & Dept. of CSE, BUBT \\\\
 \\chapter*{Certificate of Approval}
 \\addcontentsline{toc}{chapter}{Certificate of Approval}
 
-This is to certify that the thesis titled \\textbf{"An Intelligent Autonomous Edge Framework for Real-time Healthcare Diagnostics"} submitted by \\textbf{Abdul Halim} (ID: 2021-1-60-001) and \\textbf{Co-Author Two} (ID: 2021-1-60-002) has been accepted as satisfying the thesis requirement for the degree of Bachelor of Science in Computer Science and Engineering.
+This is to certify that the thesis titled \\textbf{"An Intelligent Autonomous Edge Framework for Real-time Healthcare Diagnostics"} submitted by \\textbf{Lead Author} (ID: [Student ID]) and \\textbf{Co-Author Name} (ID: [Student ID]) has been accepted as satisfying the thesis requirement for the degree of Bachelor of Science in Computer Science and Engineering.
 
 \\vspace{2.5cm}
 
 \\noindent
 \\begin{tabular}{ll}
 \\makebox[2.5in]{\\hrulefill} & \\makebox[2.5in]{\\hrulefill} \\\\
-\\textbf{Prof. Dr. Academic Supervisor} & \\textbf{Head of the Department} \\\\
+\\textbf{Supervisor Name} & \\textbf{Head of the Department} \\\\
 Thesis Supervisor & Department of CSE \\\\
-Professor, Dept. of CSE, BUBT & BUBT \\\\
+Faculty, Dept. of CSE, BUBT & BUBT \\\\
 \\end{tabular}
 `,
 
@@ -477,23 +477,17 @@ Future research directions will focus on federated learning across decentralized
 }
 
 \\author{
-\\IEEEauthorblockN{1\\textsuperscript{st} Abdul Halim}
+\\IEEEauthorblockN{1\\textsuperscript{st} Lead Author}
 \\IEEEauthorblockA{\\textit{Dept. of Computer Science and Engineering} \\\\
-\\textit{Bangladesh Univ. of Business and Technology}\\\\
-Dhaka, Bangladesh \\\\
-halim@bubt.edu.bd}
+\\textit{University / Institution}\\\\
+City, Country \\\\
+author@university.edu}
 \\and
-\\IEEEauthorblockN{2\\textsuperscript{nd} Collaborator Two}
+\\IEEEauthorblockN{2\\textsuperscript{nd} Co-Author Name}
 \\IEEEauthorblockA{\\textit{Dept. of Electrical and Electronic Engineering} \\\\
-\\textit{Institution of Engineering and Technology}\\\\
-Dhaka, Bangladesh \\\\
-collaborator@institution.edu}
-\\and
-\\IEEEauthorblockN{3\\textsuperscript{rd} Senior Supervisor}
-\\IEEEauthorblockA{\\textit{Center for AI and Embedded Systems} \\\\
-\\textit{University of Engineering}\\\\
-Dhaka, Bangladesh \\\\
-supervisor@research.org}
+\\textit{University / Institution}\\\\
+City, Country \\\\
+coauthor@university.edu}
 }
 
 \\maketitle
@@ -687,16 +681,14 @@ In this paper, we introduced an ultra-compact quantized neural architecture for 
 
 \\title{Distributed Robust Estimation in Wireless Cyber-Physical Networks: A Quantized Game-Theoretic Formulation}
 
-\\author{Abdul~Halim,~\IEEEmembership{Member,~IEEE,}
-        First~Coauthor,~\IEEEmembership{Senior~Member,~IEEE,}
-        and~Senior~Supervisor,~\IEEEmembership{Fellow,~IEEE}%
-\\thanks{Manuscript received August 15, 2025; revised January 10, 2026. This work was supported by the National Science Research Fund.}%
-\\thanks{A. Halim is with the Department of Computer Science and Engineering, Bangladesh University of Business and Technology, Dhaka, Bangladesh (e-mail: halim@bubt.edu.bd).}%
-\\thanks{F. Coauthor is with the Department of Electrical Engineering, University of Technology, Dhaka, Bangladesh.}%
+\\author{Lead~Author,~\IEEEmembership{Member,~IEEE,}
+        and~Co-Author~Name,~\IEEEmembership{Senior~Member,~IEEE}%
+\\thanks{Manuscript received 2026.}%
+\\thanks{Lead Author is with the Department of Computer Science and Engineering (e-mail: author@university.edu).}%
 }
 
-\\markboth{IEEE Transactions on Industrial Informatics,~Vol.~22, No.~4,~August~2026}%
-{Halim \\MakeLowercase{\\textit{et al.}}: Distributed Robust Estimation in Cyber-Physical Networks}
+\\markboth{IEEE Transactions Manuscript}%
+{Author \\MakeLowercase{\\textit{et al.}}: Distributed Robust Estimation in Cyber-Physical Networks}
 
 \\maketitle
 
@@ -763,12 +755,8 @@ This paper developed an optimal quantized distributed estimation framework. The 
 \\bibliography{references}
 
 % --- AUTHOR BIOGRAPHIES ---
-\\begin{IEEEbiography}[{\\framebox[1in]{\\rule{0pt}{1.2in}Photo}}]{Abdul Halim}
-received the B.Sc. degree in Computer Science and Engineering from Bangladesh University of Business and Technology (BUBT). His research interests encompass embedded machine learning, edge intelligence, and distributed telemetry systems.
-\\end{IEEEbiography}
-
-\\begin{IEEEbiography}[{\\framebox[1in]{\\rule{0pt}{1.2in}Photo}}]{Senior Supervisor}
-is a Professor in the Department of Computer Science and Engineering. He has published over 60 peer-reviewed journal papers in IEEE Transactions.
+\\begin{IEEEbiography}[{\\framebox[1in]{\\rule{0pt}{1.2in}Photo}}]{Lead Author}
+received the B.Sc. degree in Computer Science and Engineering. Research interests include embedded machine learning, edge intelligence, and distributed telemetry systems.
 \\end{IEEEbiography}
 
 \\end{document}
@@ -809,7 +797,7 @@ is a Professor in the Department of Computer Science and Engineering. He has pub
 
 \\begin{document}
 \\title{Low-Complexity Channel Equalization for Non-Terrestrial IoT Telemetry}
-\\author{Abdul~Halim, \\textit{Member, IEEE} and Research Collaborator}
+\\author{Lead~Author and Co-Author~Name}
 
 \\maketitle
 
@@ -861,8 +849,8 @@ The proposed equalizer offers deterministic execution under sub-second satellite
 \\usepackage{graphicx}
 \\usepackage{hyperref}
 
-\\title{A Simple Article in Latexleaf}
-\\author{Abdul Halim}
+\\title{Untitled Document}
+\\author{Author Name}
 \\date{\\today}
 
 \\begin{document}
@@ -870,20 +858,35 @@ The proposed equalizer offers deterministic execution under sub-second satellite
 \\maketitle
 
 \\begin{abstract}
-This is a clean, minimal LaTeX document ready for immediate customization.
+Write your concise summary or abstract here.
 \\end{abstract}
 
 \\section{Introduction}
-Welcome to Latexleaf LaTeX Studio. You can write equations:
+Start writing your LaTeX document here. You can define equations inline ($E = mc^2$) or as blocks:
 \\begin{equation}
     E = mc^2
 \\end{equation}
 
 \\section{Conclusion}
-Happy LaTeX writing!
+Summarize your results and next steps.
 
 \\end{document}
 `
     }
   }
 };
+
+export function personalizeTemplateFiles(files, user = null) {
+  const cloned = JSON.parse(JSON.stringify(files || {}));
+  if (!user?.name) return cloned;
+  for (const [k, content] of Object.entries(cloned)) {
+    if (!k.endsWith('.tex') || typeof content !== 'string') continue;
+    cloned[k] = content
+      .replace(/Author Name/g, user.name)
+      .replace(/Lead~Author/g, user.name.replace(/\s+/g, '~'))
+      .replace(/Lead Author/g, user.name)
+      .replace(/author@university\.edu/g, user.email || 'author@university.edu')
+      .replace(/University \/ Institution/g, user.institution || 'Academic Institution');
+  }
+  return cloned;
+}

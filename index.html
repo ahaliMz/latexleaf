@@ -237,6 +237,23 @@
       </div>
 
       <div class="monaco-container" id="monacoContainer"></div>
+
+      <!-- Visual Asset / Image Preview Panel (shown when selecting .png/.jpg/.svg) -->
+      <div class="asset-preview-pane" id="assetPreviewPane" style="display:none;">
+        <div class="asset-preview-card">
+          <div class="asset-preview-meta">
+            <strong id="assetPreviewName">image.png</strong>
+            <span id="assetPreviewInfo" class="modal-subtitle-muted"></span>
+          </div>
+          <div class="asset-preview-img-wrap">
+            <img id="assetPreviewImg" alt="Uploaded asset preview" />
+          </div>
+          <div class="inline-input-row" style="justify-content:center; margin-top:12px;">
+            <button type="button" class="btn-accept-diff" id="assetInsertCmdBtn" style="height:30px; font-size:12px; padding:0 14px;">Insert \includegraphics in main.tex</button>
+            <button type="button" class="btn-secondary" id="assetDownloadBtn" style="height:30px; font-size:12px; padding:0 12px;">Download File</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <div class="gutter" id="gutter2" title="Drag to resize editor and PDF"></div>
@@ -560,6 +577,13 @@
       <button class="icon-btn" id="closeProjectsModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
+      <div id="shareAuthRequiredBanner" class="surface-box" style="display:none; margin-bottom:14px; border-color:rgba(16,185,129,0.4);">
+        <div class="surface-box-row" style="margin-bottom:0;">
+          <span class="modal-subtitle-muted">Sharing &amp; live collaboration links require a signed-in account. Sign in to save this draft to your workspace first.</span>
+          <button type="button" class="btn-accept-diff" id="shareSignInBtn" style="height:28px; font-size:12px; padding:0 14px;">Sign In &amp; Save</button>
+        </div>
+      </div>
+      <div id="shareControlsWrap">
       <div class="surface-box" style="margin-bottom:16px;">
         <span class="surface-box-title" style="display:block; margin-bottom:8px;">Create New Project</span>
         <div class="inline-input-row">
@@ -576,7 +600,13 @@
         </div>
       </div>
 
-      <span class="section-micro-label">Projects Saved on Server</span>
+      <div id="projectsAuthBanner" class="surface-box" style="display:none; margin-bottom:14px; border-color:rgba(16,185,129,0.4);">
+        <div class="surface-box-row" style="margin-bottom:0;">
+          <span class="modal-subtitle-muted">Guest mode saves locally in this browser. Sign in to sync &amp; manage multiple cloud projects.</span>
+          <button type="button" class="btn-accept-diff" id="projectsSignInBtn" style="height:26px; font-size:11.5px; padding:0 12px;">Sign In</button>
+        </div>
+      </div>
+      <span class="section-micro-label" id="projectsListHeading">Projects Saved on Server</span>
       <div id="projectsListContainer" class="modal-stack"></div>
     </div>
   </div>
@@ -966,6 +996,13 @@
       <button class="icon-btn" id="closeShareModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
+      <div id="shareAuthRequiredBanner" class="surface-box" style="display:none; margin-bottom:14px; border-color:rgba(16,185,129,0.4);">
+        <div class="surface-box-row" style="margin-bottom:0;">
+          <span class="modal-subtitle-muted">Sharing &amp; live collaboration links require a signed-in account. Sign in to save this draft to your workspace first.</span>
+          <button type="button" class="btn-accept-diff" id="shareSignInBtn" style="height:28px; font-size:12px; padding:0 14px;">Sign In &amp; Save</button>
+        </div>
+      </div>
+      <div id="shareControlsWrap">
       <div class="surface-box" style="margin-bottom:16px;">
         <div class="surface-box-row">
           <span class="surface-box-title">Live Collaboration URL</span>
@@ -996,6 +1033,7 @@
       <div>
         <span class="section-micro-label">Project Access & Collaborators</span>
         <div class="collab-members-list" id="collabMembersList"></div>
+      </div>
       </div>
     </div>
   </div>
@@ -1092,6 +1130,13 @@
       <button class="icon-btn" id="closeReviewModalBtn"><i class="iconsax" icon-name="x" aria-hidden="true"></i></button>
     </div>
     <div class="modal-body">
+      <div id="shareAuthRequiredBanner" class="surface-box" style="display:none; margin-bottom:14px; border-color:rgba(16,185,129,0.4);">
+        <div class="surface-box-row" style="margin-bottom:0;">
+          <span class="modal-subtitle-muted">Sharing &amp; live collaboration links require a signed-in account. Sign in to save this draft to your workspace first.</span>
+          <button type="button" class="btn-accept-diff" id="shareSignInBtn" style="height:28px; font-size:12px; padding:0 14px;">Sign In &amp; Save</button>
+        </div>
+      </div>
+      <div id="shareControlsWrap">
       <div class="surface-box" style="margin-bottom:16px;">
         <span class="surface-box-title" style="display:block; margin-bottom:8px;">Add Reviewer Annotation</span>
         <div class="inline-input-row" style="margin-bottom:8px;">

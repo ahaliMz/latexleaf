@@ -576,7 +576,7 @@
     <div class="landing-nav-actions" id="landingNavActions">
       <button class="btn-landing-ghost" id="navLoginBtn">Log In</button>
       <button class="btn-landing-primary" id="navSignupBtn">Sign Up Free</button>
-      <a href="index.html" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio</a>
+      <a href="index.html?guest=1" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio</a>
     </div>
   </nav>
 
@@ -596,7 +596,7 @@
     </p>
 
     <div class="hero-cta-wrap">
-      <a href="index.html" class="btn-landing-primary btn-hero-main">
+      <a href="index.html?guest=1" class="btn-landing-primary btn-hero-main">
         <i class="iconsax" icon-name="play" aria-hidden="true"></i>
         <span>Open Studio Instantly</span>
       </a>
@@ -627,7 +627,7 @@
           <div class="browser-dot red"></div>
           <div class="browser-dot yellow"></div>
           <div class="browser-dot green"></div>
-          <div class="browser-url-pill" id="previewFileUrl">latexleaf.local / quantum_prl / main.tex</div>
+          <div class="browser-url-pill" id="previewFileUrl">templates / quantum_prl / main.tex</div>
         </div>
         <div style="display:flex; gap:6px;">
           <button type="button" class="btn-landing-ghost" data-preview-tmpl="quantum_prl" style="padding:3px 10px; font-size:11px;">PRL Paper</button>
@@ -769,7 +769,7 @@
 
         <div class="auth-footer-help">
           <p style="margin:8px 0 0;">
-            Just trying it out? <a href="index.html" style="font-weight:700; color:#10b981;">Open Studio as Guest &rarr;</a>
+            Just trying it out? <a href="index.html?guest=1" style="font-weight:700; color:#10b981;">Open Studio as Guest &rarr;</a>
           </p>
           <p style="margin:6px 0 0;">
             <button type="button" id="closeAuthModalBtn" style="background:none; border:none; font-size:11px; color:#94a3b8; cursor:pointer; text-decoration:underline;">Close window</button>
@@ -804,7 +804,7 @@
       const entry = tmpl.activeFile || 'main.tex';
       const tex = tmpl.files?.[entry] || tmpl.files?.['main.tex'] || '';
       const mainTex = tmpl.files?.['main.tex'] || tex;
-      if (previewUrl) previewUrl.textContent = `latexleaf.local / ${tmpl.id} / ${entry}`;
+      if (previewUrl) previewUrl.textContent = `templates / ${tmpl.id} / ${entry}`;
       if (previewCode) previewCode.textContent = tex.split('\n').slice(0, 16).join('\n');
       const titleM = mainTex.match(/\\title\{([^}]+)\}/s);
       const absM = mainTex.match(/\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}/);
@@ -891,12 +891,19 @@
         `;
         document.getElementById('navLogoutBtn')?.addEventListener('click', async () => {
           await auth.logout();
-          window.location.reload();
         });
+      } else {
+        actionsEl.innerHTML = `
+          <button class="btn-landing-ghost" id="navLoginBtn">Log In</button>
+          <button class="btn-landing-primary" id="navSignupBtn">Sign Up Free</button>
+          <a href="index.html?guest=1" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio</a>
+        `;
+        document.getElementById('navLoginBtn')?.addEventListener('click', () => openModal(false));
+        document.getElementById('navSignupBtn')?.addEventListener('click', () => openModal(true));
       }
     };
 
-    auth.readyPromise.then(() => renderLandingSession(auth.currentUser));
+    auth.onAuthStateChanged(renderLandingSession);
 
     const showInlineError = (formEl, msg) => {
       let errBox = formEl.querySelector('.auth-inline-error');

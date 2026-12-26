@@ -138,15 +138,6 @@ export class AICompositor {
     return `\\begin{table}[htbp]\n\\centering\n\\caption{Table Caption}\n\\label{tab:data}\n\\begin{tabular}{${colSpec}}\n\\toprule\n${header}\n\\midrule\n${bodyRows.join('\n') || ' & '.repeat(colCount - 1) + ' \\\\'}\n\\bottomrule\n\\end{tabular}\n\\end{table}`;
   }
 
-  // Legacy helper kept for pure-JS unit imports
-  humanizePass(text) {
-    return String(text || '')
-      .replace(/\b(delves into|delve into)\b/gi, 'investigates')
-      .replace(/\b(in the realm of)\b/gi, 'in')
-      .replace(/\b(plays a (crucial|vital|pivotal) role in)\b/gi, 'is essential for')
-      .replace(/\b(it is important to note that|it should be noted that)\b/gi, 'notably,');
-  }
-
   openDiffModal(originalText, modifiedText, modalOverlay, diffContainerEl) {
     if (!this.monaco) return;
 

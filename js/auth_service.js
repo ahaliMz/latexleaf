@@ -15,27 +15,30 @@ export class AuthService {
   async init() {
     try {
       if (typeof localStorage !== 'undefined') {
-        this.token = localStorage.getItem(TOKEN_KEY);
-        const cached = localStorage.getItem(USER_CACHE_KEY);
-        if (cached) {
-          this.currentUser = JSON.parse(cached);
-          this.notify();
+        this.token = localStorage.getItem(TOKEN_KEY) || null;
+        if (!this.token) {
+          localStorage.removeItem(USER_CACHE_KEY);
+          this.currentUser = null;
         }
       }
 
-      if (this.token && typeof fetch !== 'undefined') {
+      if (typeof fetch !== 'undefined') {
+        const headers = this.token ? { Authorization: `Bearer ${this.token}` } : {};
         const res = await fetch('/api/auth/me', {
-          headers: { Authorization: `Bearer ${this.token}` }
+          headers,
+          credentials: 'same-origin'
         });
         if (res.ok) {
           const data = await res.json();
           this.currentUser = data.user || null;
           if (!this.currentUser) {
             this.token = null;
+          } else if (data.token) {
+            this.token = data.token;
           }
           this.persistCache();
           this.notify();
-        } else if (res.status === 401 || res.status === 403) {
+        } else {
           this.token = null;
           this.currentUser = null;
           this.persistCache();
@@ -44,6 +47,10 @@ export class AuthService {
       }
     } catch (e) {
       console.warn('Auth initialization check skipped:', e.message);
+      this.token = null;
+      this.currentUser = null;
+      this.persistCache();
+      this.notify();
     }
   }
 
@@ -129,17 +136,25 @@ export class AuthService {
   }
 
   async logout() {
-    if (this.token && typeof fetch !== 'undefined') {
+    if (typeof fetch !== 'undefined') {
       try {
+        const headers = this.token ? { Authorization: `Bearer ${this.token}` } : {};
         await fetch('/api/auth/logout', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${this.token}` }
+          headers,
+          credentials: 'same-origin'
         });
       } catch {}
     }
     this.token = null;
     this.currentUser = null;
     this.persistCache();
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('latexleaf_active_project');
+        localStorage.removeItem('latexleaf_active_project_id');
+      }
+    } catch {}
     this.notify();
   }
 

@@ -1,6 +1,6 @@
 // File Manager - Persistent Multi-Project Virtual Filesystem, Sync, History, Reviews & PKZip Exporter
 
-import { TEMPLATES } from './templates.js';
+import { TEMPLATES, personalizeTemplateFiles } from './templates.js';
 
 export class FileManager {
   constructor() {
@@ -60,7 +60,7 @@ export class FileManager {
       }
     } catch {}
 
-    this.loadTemplate('quantum_prl', false);
+    this.loadTemplate('blank', false);
   }
 
   applyLoadedProject(proj, notify = true) {
@@ -91,10 +91,19 @@ export class FileManager {
     if (notify) this.notifyAll();
   }
 
-  async initServerWorkspace(requestedProjectId = null, authToken = null, shareToken = '') {
+  async initServerWorkspace(requestedProjectId = null, authToken = null, shareToken = '', currentUser = null) {
     this.setCredentials(authToken, shareToken);
     this.lastWorkspaceError = null;
     if (typeof fetch === 'undefined') return this.project;
+
+    const isGuestSession = !this.authToken && !this.shareToken && !requestedProjectId;
+    if (isGuestSession) {
+      this.accessRole = 'owner';
+      this.initLocalFallback();
+      if (this.project) this.project.isLocalDraft = true;
+      this.emit('onSaveStatus', 'Local Draft');
+      return this.project;
+    }
 
     const targetId = requestedProjectId || (typeof localStorage !== 'undefined' ? localStorage.getItem(this.activeIdKey) : null);
 
@@ -102,12 +111,14 @@ export class FileManager {
       if (targetId) {
         const qs = this.shareToken ? `?token=${encodeURIComponent(this.shareToken)}` : '';
         const res = await fetch(`/api/projects/${encodeURIComponent(targetId)}${qs}`, {
-          headers: this.buildHeaders()
+          headers: this.buildHeaders(),
+          credentials: 'same-origin'
         });
         if (res.ok) {
           const data = await res.json();
           if (data.project) {
             this.accessRole = data.accessRole || 'owner';
+            data.project.isLocalDraft = false;
             this.applyLoadedProject(data.project, true);
             return this.project;
           }
@@ -119,33 +130,45 @@ export class FileManager {
         }
       }
 
-      const listRes = await fetch('/api/projects', { headers: this.buildHeaders() });
-      if (listRes.ok) {
-        const listData = await listRes.json();
-        if (Array.isArray(listData.projects) && listData.projects.length > 0) {
-          const firstId = listData.projects[0].id;
-          const getRes = await fetch(`/api/projects/${encodeURIComponent(firstId)}`, { headers: this.buildHeaders() });
-          if (getRes.ok) {
-            const getData = await getRes.json();
-            if (getData.project) {
-              this.accessRole = getData.accessRole || 'owner';
-              this.applyLoadedProject(getData.project, true);
-              return this.project;
+      if (this.authToken) {
+        const listRes = await fetch('/api/projects', { headers: this.buildHeaders(), credentials: 'same-origin' });
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          if (Array.isArray(listData.projects) && listData.projects.length > 0) {
+            const firstId = listData.projects[0].id;
+            const getRes = await fetch(`/api/projects/${encodeURIComponent(firstId)}`, {
+              headers: this.buildHeaders(),
+              credentials: 'same-origin'
+            });
+            if (getRes.ok) {
+              const getData = await getRes.json();
+              if (getData.project) {
+                this.accessRole = getData.accessRole || 'owner';
+                getData.project.isLocalDraft = false;
+                this.applyLoadedProject(getData.project, true);
+                return this.project;
+              }
             }
           }
         }
+
+        // First-time workspace bootstrap for signed-in user: clean starter document
+        const tmpl = TEMPLATES.blank;
+        return await this.createProjectOnServer({
+          name: 'Untitled Document',
+          templateId: tmpl.id,
+          engine: 'pdflatex',
+          mainFile: 'main.tex',
+          activeFile: tmpl.activeFile || 'main.tex',
+          files: personalizeTemplateFiles(tmpl.files, currentUser)
+        }, authToken);
       }
 
-      // First-time workspace bootstrap on server
-      const tmpl = TEMPLATES.quantum_prl;
-      return await this.createProjectOnServer({
-        name: tmpl.name,
-        templateId: tmpl.id,
-        engine: 'pdflatex',
-        mainFile: 'main.tex',
-        activeFile: tmpl.activeFile || 'sections/thresholds.tex',
-        files: JSON.parse(JSON.stringify(tmpl.files))
-      }, authToken);
+      this.accessRole = 'owner';
+      this.initLocalFallback();
+      if (this.project) this.project.isLocalDraft = true;
+      this.emit('onSaveStatus', 'Local Draft');
+      return this.project;
     } catch (e) {
       console.warn('Server workspace unavailable, using local storage:', e.message);
       return this.project;
@@ -173,15 +196,25 @@ export class FileManager {
     return data.project;
   }
 
-  async createFromTemplate(templateKey, customName = null, authToken = null) {
+  async createFromTemplate(templateKey, customName = null, authToken = null, currentUser = null) {
     const tmpl = TEMPLATES[templateKey] || TEMPLATES.blank;
+    const personalizedFiles = personalizeTemplateFiles(tmpl.files, currentUser);
+    if (!this.authToken && !authToken) {
+      this.loadTemplate(templateKey, false);
+      if (customName?.trim()) this.project.name = customName.trim();
+      this.project.files = personalizedFiles;
+      this.project.isLocalDraft = true;
+      this.save(true);
+      this.notifyAll();
+      return this.project;
+    }
     return await this.createProjectOnServer({
       name: (customName || '').trim() || tmpl.name,
       templateId: tmpl.id,
       engine: templateKey === 'bubt_thesis' ? 'xelatex' : 'pdflatex',
       mainFile: 'main.tex',
       activeFile: tmpl.activeFile || 'main.tex',
-      files: JSON.parse(JSON.stringify(tmpl.files))
+      files: personalizedFiles
     }, authToken);
   }
 
@@ -220,7 +253,10 @@ export class FileManager {
       }
     } catch {}
 
-    if (typeof fetch === 'undefined' || !this.project.id) return;
+    if (typeof fetch === 'undefined' || !this.project.id || this.project.isLocalDraft) {
+      if (this.project.isLocalDraft) this.emit('onSaveStatus', 'Local Draft');
+      return;
+    }
 
     const snapProject = JSON.parse(JSON.stringify(this.project));
     const targetId = snapProject.id;
@@ -261,7 +297,7 @@ export class FileManager {
   }
 
   connectLiveSync(user, { onPresence, onRemoteUpdate, onCollaboratorsUpdate }) {
-    if (typeof EventSource === 'undefined' || !this.project?.id) return;
+    if (typeof EventSource === 'undefined' || !this.project?.id || this.project.isLocalDraft) return;
     if (this.eventSource) {
       this.eventSource.close();
       this.eventSource = null;
@@ -375,17 +411,18 @@ export class FileManager {
     if (persist && this.isReadOnly()) {
       throw new Error('Read-only project: cannot replace template.');
     }
-    const tmpl = TEMPLATES[templateKey] || TEMPLATES.quantum_prl;
+    const tmpl = TEMPLATES[templateKey] || TEMPLATES.blank;
     const prev = this.project || {};
 
     this.project = {
       id: prev.id || ('proj_' + Date.now()),
+      isLocalDraft: prev.isLocalDraft ?? (!this.authToken && !this.shareToken),
       name: tmpl.name,
       templateId: tmpl.id,
       engine: templateKey === 'bubt_thesis' ? 'xelatex' : 'pdflatex',
       mainFile: 'main.tex',
       ownerId: prev.ownerId ?? null,
-      ownerName: prev.ownerName || 'Workspace Owner',
+      ownerName: prev.ownerName || 'Author',
       ownerEmail: prev.ownerEmail || '',
       shareToken: prev.shareToken,
       shareAccess: prev.shareAccess || 'edit',
@@ -396,7 +433,7 @@ export class FileManager {
           id: 'snap_' + Date.now(),
           timestamp: Date.now(),
           title: `Loaded Template: ${tmpl.name}`,
-          author: prev.ownerName || 'Workspace Owner',
+          author: prev.ownerName || 'Author',
           files: JSON.parse(JSON.stringify(tmpl.files))
         }
       ],
@@ -993,7 +1030,7 @@ export class FileManager {
   }
 
   // --- Version History / Snapshots ---
-  createSnapshot(title = 'Manual Snapshot', authorName = 'Workspace Owner') {
+  createSnapshot(title = 'Manual Snapshot', authorName = 'Author') {
     if (!this.project || this.isReadOnly()) return null;
     if (!this.project.history) this.project.history = [];
     const snapshot = {
@@ -1017,7 +1054,7 @@ export class FileManager {
     return this.project.history;
   }
 
-  restoreSnapshot(id, authorName = 'Workspace Owner') {
+  restoreSnapshot(id, authorName = 'Author') {
     if (!this.project?.history || this.isReadOnly()) return false;
     const snap = this.project.history.find(s => s.id === id);
     if (!snap) return false;
