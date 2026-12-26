@@ -77,9 +77,15 @@
         <i class="iconsax" icon-name="moon" aria-hidden="true"></i>
       </button>
 
+      <button class="ol-btn-ghost" id="topbarSignInBtn" title="Sign In or Create Free Academic Account">
+        <i class="iconsax" icon-name="login-2" aria-hidden="true"></i>
+        <span>Sign In</span>
+      </button>
+
       <button class="ol-user-profile-btn" id="profileAvatarBtn" title="Account &amp; Profile">
-        <img class="ol-user-profile-avatar" id="topbarAvatarImg" src="assets/avatar.jpg" alt="User Profile" style="display:none;" />
+        <img class="ol-user-profile-avatar" id="topbarAvatarImg" alt="User Profile" style="display:none;" />
         <span class="ol-avatar-circle ol-profile-initials" id="topbarAvatarInitials">G</span>
+        <span class="topbar-user-label" id="topbarUserLabel" style="display:none;">Account</span>
       </button>
     </div>
   </header>
@@ -590,6 +596,8 @@
         <button class="sidebar-tab-btn" id="studioTabRecoverBtn">Recover</button>
       </div>
 
+      <div id="studioAuthError" class="auth-inline-error" style="display:none;"></div>
+
       <form id="studioLoginForm">
         <div class="form-group">
           <label class="form-label" for="studioLoginEmail">Email Address</label>
@@ -599,6 +607,10 @@
           <label class="form-label" for="studioLoginPassword">Password</label>
           <input type="password" class="form-input" id="studioLoginPassword" placeholder="••••••••" required />
         </div>
+        <label class="auth-claim-row" id="studioClaimLoginWrap" style="display:none;">
+          <input type="checkbox" id="claimGuestLoginCheck" checked />
+          <span>Save current Guest project to my account</span>
+        </label>
         <button type="submit" class="btn-accept-diff" style="width:100%; height:36px; justify-content:center;">Sign In</button>
       </form>
 
@@ -610,11 +622,18 @@
         <div class="form-group">
           <label class="form-label" for="studioSignupEmail">Email (.edu / .ac.* unlocks Academic Tier)</label>
           <input type="email" class="form-input" id="studioSignupEmail" placeholder="student@bubt.edu.bd" required />
+          <div class="student-detect-badge" id="studioStudentBadge" style="margin-top:6px;">
+            <i class="iconsax" icon-name="teacher" aria-hidden="true"></i> Student / Academic Email Detected — Unlimited Tier Unlocked!
+          </div>
         </div>
         <div class="form-group">
           <label class="form-label" for="studioSignupPassword">Password (min 6 chars)</label>
           <input type="password" class="form-input" id="studioSignupPassword" placeholder="At least 6 characters" required />
         </div>
+        <label class="auth-claim-row" id="studioClaimSignupWrap" style="display:none;">
+          <input type="checkbox" id="claimGuestSignupCheck" checked />
+          <span>Save current Guest project to my new account</span>
+        </label>
         <button type="submit" class="btn-accept-diff" style="width:100%; height:36px; justify-content:center;">Create Account</button>
       </form>
 
@@ -961,16 +980,17 @@
         </div>
       </div>
 
-      <div style="margin-bottom:16px;">
-        <label class="form-label" for="inviteEmailInput">Add collaborator by email</label>
+      <div style="margin-bottom:16px; position:relative;">
+        <label class="form-label" for="inviteEmailInput">Add collaborator by email or search registered users</label>
         <div class="inline-input-row">
-          <input type="email" id="inviteEmailInput" placeholder="colleague@university.edu" class="form-input" style="flex:1; height:30px; font-size:12px;" />
+          <input type="email" id="inviteEmailInput" placeholder="colleague@university.edu" autocomplete="off" class="form-input" style="flex:1; height:30px; font-size:12px;" />
           <select id="inviteRoleSelect" class="form-select" style="width:110px; height:30px; font-size:12px; padding:0 6px;">
             <option value="edit">Can edit</option>
             <option value="view">Read-only</option>
           </select>
           <button class="btn-accept-diff" id="sendInviteBtn" style="height:30px; font-size:12px; padding:0 12px;">Add</button>
         </div>
+        <div id="collabSuggestions" class="collab-suggestions-box" style="display:none;"></div>
       </div>
 
       <div>
@@ -1142,7 +1162,8 @@
       <!-- Profile Pane -->
       <div id="accountProfilePane">
         <div class="surface-box" style="margin-bottom:14px; display:flex; align-items:center; gap:14px;">
-          <img id="accountAvatarPreview" src="assets/avatar.jpg" alt="Profile Avatar" class="account-avatar-lg" />
+          <img id="accountAvatarPreview" alt="Profile Avatar" class="account-avatar-lg" style="display:none;" />
+          <div id="accountAvatarInitials" class="account-avatar-initials">U</div>
           <div style="flex:1;">
             <div class="surface-box-row" style="margin-bottom:4px;">
               <span class="surface-box-title" id="accountHeaderName">User Name</span>
@@ -1175,8 +1196,17 @@
               <label class="form-label" for="accountDepartmentInput">Department / Lab</label>
               <input type="text" class="form-input" id="accountDepartmentInput" placeholder="e.g. Dept. of CSE" />
             </div>
+            <div class="form-group">
+              <label class="form-label" for="accountRoleInput">Academic Role</label>
+              <input type="text" class="form-input" id="accountRoleInput" placeholder="e.g. B.Sc. Student / PhD Researcher / Faculty" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="accountOrcidInput">ORCID iD (optional)</label>
+              <input type="text" class="form-input" id="accountOrcidInput" placeholder="0000-0000-0000-0000" />
+            </div>
           </div>
-          <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" id="insertAuthorTexBtn" style="height:32px; padding:0 12px; font-size:12px;">Insert \author{...} at Cursor</button>
             <button type="submit" class="btn-accept-diff" style="height:32px; padding:0 16px;">Save Profile Changes</button>
           </div>
         </form>
@@ -1185,8 +1215,12 @@
       <!-- Security & Session Pane -->
       <div id="accountSecurityPane" style="display:none;">
         <div class="surface-box" style="margin-bottom:14px;">
-          <span class="surface-box-title" style="display:block; margin-bottom:6px;">Account &amp; Workspace Summary</span>
-          <div class="modal-subtitle-muted" id="accountMetaSummary">Active session details</div>
+          <div class="surface-box-row" style="margin-bottom:6px;">
+            <span class="surface-box-title">Active Login Sessions</span>
+            <button type="button" class="btn-cancel" id="accountRevokeOthersBtn" style="height:24px; font-size:11px; padding:0 8px;">Sign Out Other Devices</button>
+          </div>
+          <div class="modal-subtitle-muted" id="accountMetaSummary" style="margin-bottom:8px;">Active session details</div>
+          <div id="accountSessionsList" class="modal-stack"></div>
         </div>
 
         <form id="accountPasswordForm" class="surface-box" style="margin-bottom:14px;">
@@ -1213,11 +1247,23 @@
         <div class="surface-box" style="margin-bottom:14px;">
           <div class="surface-box-row" style="margin-bottom:6px;">
             <span class="surface-box-title">Offline Account Recovery Key</span>
-            <button type="button" class="btn-secondary" id="accountGenRecoveryBtn" style="height:26px; font-size:11.5px; padding:0 10px;">Generate New Key</button>
+            <div class="inline-input-row">
+              <button type="button" class="btn-secondary" id="accountGenRecoveryBtn" style="height:26px; font-size:11.5px; padding:0 10px;">Generate New Key</button>
+              <button type="button" class="btn-cancel" id="accountCopyRecoveryBtn" style="display:none; height:26px; font-size:11.5px; padding:0 10px;">Copy Key</button>
+            </div>
           </div>
           <div class="modal-subtitle-muted" id="accountRecoveryStatus">Generate a recovery key to reset your password if forgotten.</div>
           <div id="accountRecoveryKeyBox" style="display:none; margin-top:8px; padding:8px 10px; border-radius:6px; background:var(--bg-editor); border:1px dashed var(--primary); font-family:var(--font-mono); font-size:13px; font-weight:700; letter-spacing:0.06em;"></div>
         </div>
+
+        <form id="accountDeleteForm" class="surface-box" style="margin-bottom:14px; border-color: rgba(239,68,68,0.35);">
+          <span class="surface-box-title" style="display:block; margin-bottom:6px; color:var(--danger);">Delete Account Permanently</span>
+          <div class="modal-subtitle-muted" style="margin-bottom:8px;">Enter your current password to permanently delete your account and active sessions.</div>
+          <div class="inline-input-row">
+            <input type="password" id="accountDeletePassword" class="form-input" placeholder="Confirm password to delete..." style="flex:1; height:28px; font-size:12px;" required />
+            <button type="submit" class="btn-danger" style="height:28px; font-size:11.5px; padding:0 12px;">Delete Account</button>
+          </div>
+        </form>
 
         <div style="display:flex; justify-content:flex-end;">
           <button type="button" class="btn-danger-outline" id="accountSignOutBtn">Sign Out of Current Session</button>

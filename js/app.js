@@ -64,6 +64,9 @@ class LatexleafApp {
       const nextId = user?.id || null;
       if (nextId !== initializedAuthUser) {
         initializedAuthUser = nextId;
+        if (!user && typeof localStorage !== 'undefined') {
+          try { localStorage.removeItem(this.fileManager.activeIdKey); } catch {}
+        }
         this.editor?.clearModels();
         await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken);
         this.syncProjectTitleUi();
@@ -259,17 +262,24 @@ class LatexleafApp {
     const revAuthor = document.getElementById('reviewAuthorInput');
     const topImg = document.getElementById('topbarAvatarImg');
     const topInit = document.getElementById('topbarAvatarInitials');
+    const topSignInBtn = document.getElementById('topbarSignInBtn');
+    const topUserLabel = document.getElementById('topbarUserLabel');
 
     if (user) {
       if (nameEl) nameEl.textContent = user.name;
       if (emailEl) emailEl.textContent = user.email;
-      if (instEl) instEl.textContent = [user.institution, user.department].filter(Boolean).join(' · ');
-      if (tierEl) tierEl.innerHTML = user.isStudent ? `${ICONS.academic} Student Pro` : 'Account';
+      if (instEl) instEl.textContent = [user.roleTitle, user.institution, user.department].filter(Boolean).join(' · ');
+      if (tierEl) tierEl.innerHTML = user.isStudent ? `${ICONS.academic} Student Pro` : 'Standard';
       if (authBtn) authBtn.innerHTML = `${ICONS.logout}<span>Sign Out</span>`;
-      if (accountBtn) accountBtn.innerHTML = `${ICONS.user}<span>My Account &amp; Profile</span>`;
+      if (accountBtn) accountBtn.innerHTML = `${ICONS.user}<span>My Account &amp; Security</span>`;
       if (revAuthor && !revAuthor.value) revAuthor.value = user.name;
+      if (topSignInBtn) topSignInBtn.style.display = 'none';
+      if (topUserLabel) {
+        topUserLabel.textContent = (user.name || 'Account').split(/\s+/)[0];
+        topUserLabel.style.display = 'inline';
+      }
 
-      const hasCustomImg = user.avatar && user.avatar !== 'assets/avatar.jpg';
+      const hasCustomImg = Boolean(user.avatar && user.avatar !== 'assets/avatar.jpg');
       if (topImg && topInit) {
         if (hasCustomImg) {
           topImg.src = user.avatar;
@@ -284,11 +294,13 @@ class LatexleafApp {
       }
     } else {
       if (nameEl) nameEl.textContent = 'Guest Session';
-      if (emailEl) emailEl.textContent = 'Not signed in';
+      if (emailEl) emailEl.textContent = 'Sign in to sync private projects';
       if (instEl) instEl.textContent = '';
       if (tierEl) tierEl.textContent = 'Guest';
       if (authBtn) authBtn.innerHTML = `${ICONS.login}<span>Sign In / Create Account</span>`;
-      if (accountBtn) accountBtn.innerHTML = `${ICONS.user}<span>Account (Sign In Required)</span>`;
+      if (accountBtn) accountBtn.innerHTML = `${ICONS.user}<span>Account (Sign In)</span>`;
+      if (topSignInBtn) topSignInBtn.style.display = 'inline-flex';
+      if (topUserLabel) topUserLabel.style.display = 'none';
       if (topImg && topInit) {
         topImg.style.display = 'none';
         topInit.style.display = 'flex';
@@ -472,8 +484,27 @@ class LatexleafApp {
     const studioLoginForm = document.getElementById('studioLoginForm');
     const studioSignupForm = document.getElementById('studioSignupForm');
     const studioRecoverForm = document.getElementById('studioRecoverForm');
+    const studioAuthErr = document.getElementById('studioAuthError');
+    const studioSignupEmail = document.getElementById('studioSignupEmail');
+    const studioStudentBadge = document.getElementById('studioStudentBadge');
+
+    const setAuthError = (msg = '') => {
+      if (!studioAuthErr) return;
+      studioAuthErr.textContent = msg;
+      studioAuthErr.style.display = msg ? 'block' : 'none';
+    };
+
+    const refreshGuestClaimUi = () => {
+      const canClaim = Boolean(this.fileManager.project?.id && !this.fileManager.project?.ownerId);
+      const wrapL = document.getElementById('studioClaimLoginWrap');
+      const wrapS = document.getElementById('studioClaimSignupWrap');
+      if (wrapL) wrapL.style.display = canClaim ? 'flex' : 'none';
+      if (wrapS) wrapS.style.display = canClaim ? 'flex' : 'none';
+    };
 
     const switchStudioAuthTab = (which) => {
+      setAuthError('');
+      refreshGuestClaimUi();
       [studioTabLogin, studioTabSignup, studioTabRecover].forEach(b => b?.classList.remove('active'));
       if (studioLoginForm) studioLoginForm.style.display = which === 'login' ? 'block' : 'none';
       if (studioSignupForm) studioSignupForm.style.display = which === 'signup' ? 'block' : 'none';
@@ -483,14 +514,20 @@ class LatexleafApp {
       else studioTabRecover?.classList.add('active');
     };
 
+    const openAuthModal = (tab = 'login') => {
+      this.closeAllPopovers();
+      switchStudioAuthTab(tab);
+      authModal?.classList.add('open');
+    };
+
+    document.getElementById('topbarSignInBtn')?.addEventListener('click', () => openAuthModal('login'));
     document.getElementById('popoverAuthBtn')?.addEventListener('click', async () => {
       this.closeAllPopovers();
       if (this.auth.currentUser) {
         await this.auth.logout();
         this.showToast('Signed out');
       } else {
-        switchStudioAuthTab('login');
-        authModal?.classList.add('open');
+        openAuthModal('login');
       }
     });
     document.getElementById('closeAuthModalBtn')?.addEventListener('click', () => {
@@ -500,33 +537,56 @@ class LatexleafApp {
     studioTabSignup?.addEventListener('click', () => switchStudioAuthTab('signup'));
     studioTabRecover?.addEventListener('click', () => switchStudioAuthTab('recover'));
 
+    studioSignupEmail?.addEventListener('input', () => {
+      studioStudentBadge?.classList.toggle('active', this.auth.isStudentEmail(studioSignupEmail.value));
+    });
+
+    const maybeClaimGuestProject = async (checkboxId) => {
+      const cb = document.getElementById(checkboxId);
+      const proj = this.fileManager.project;
+      if (cb?.checked && proj?.id && !proj.ownerId) {
+        const claimed = await this.auth.claimGuestProject(proj.id);
+        if (claimed?.success && claimed.project) {
+          this.fileManager.applyLoadedProject(claimed.project, false);
+        }
+      }
+    };
+
     studioLoginForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      setAuthError('');
       const email = document.getElementById('studioLoginEmail')?.value || '';
       const pass = document.getElementById('studioLoginPassword')?.value || '';
       const res = await this.auth.login(email, pass);
       if (res.success) {
+        await maybeClaimGuestProject('claimGuestLoginCheck');
+        studioLoginForm.reset();
         authModal?.classList.remove('open');
         this.showToast(`Signed in as ${res.user.name}`, 'success');
       } else {
-        this.showToast(res.message, 'error');
+        setAuthError(res.message);
       }
     });
     studioSignupForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      setAuthError('');
       const name = document.getElementById('studioSignupName')?.value || '';
       const email = document.getElementById('studioSignupEmail')?.value || '';
       const pass = document.getElementById('studioSignupPassword')?.value || '';
       const res = await this.auth.signup(name, email, pass);
       if (res.success) {
+        await maybeClaimGuestProject('claimGuestSignupCheck');
+        studioSignupForm.reset();
+        studioStudentBadge?.classList.remove('active');
         authModal?.classList.remove('open');
         this.showToast(`Account created (${res.user.tier})`, 'success');
       } else {
-        this.showToast(res.message, 'error');
+        setAuthError(res.message);
       }
     });
     studioRecoverForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      setAuthError('');
       const email = document.getElementById('studioRecoverEmail')?.value || '';
       const recoveryKey = document.getElementById('studioRecoverKey')?.value || '';
       const newPassword = document.getElementById('studioRecoverNewPass')?.value || '';
@@ -536,7 +596,7 @@ class LatexleafApp {
         authModal?.classList.remove('open');
         this.showToast(res.message || 'Password reset & signed in', 'success');
       } else {
-        this.showToast(res.message, 'error');
+        setAuthError(res.message);
       }
     });
 
@@ -1016,10 +1076,54 @@ class LatexleafApp {
         this.showToast(`Share link set to ${this.fileManager.project.shareAccess === 'view' ? 'Read-Only' : 'Can Edit'}`);
       }
     });
+    // Live Registered User Lookup in Share Modal
+    const inviteInput = document.getElementById('inviteEmailInput');
+    const suggestionsBox = document.getElementById('collabSuggestions');
+    if (inviteInput && suggestionsBox) {
+      let lookupTimer = null;
+      inviteInput.addEventListener('input', () => {
+        if (lookupTimer) clearTimeout(lookupTimer);
+        const q = inviteInput.value.trim();
+        if (q.length < 2 || !this.auth.token) {
+          suggestionsBox.style.display = 'none';
+          return;
+        }
+        lookupTimer = setTimeout(async () => {
+          const users = await this.auth.lookupUsers(q);
+          if (!users.length) {
+            suggestionsBox.style.display = 'none';
+            return;
+          }
+          suggestionsBox.innerHTML = users.map(u => `
+            <div class="collab-suggestion-item" data-email="${this.escapeHtml(u.email)}">
+              <div>
+                <div style="font-weight:600; color:var(--text-main);">${this.escapeHtml(u.name)}</div>
+                <div class="modal-subtitle-muted">${this.escapeHtml(u.email)}${u.institution ? ` · ${this.escapeHtml(u.institution)}` : ''}</div>
+              </div>
+              <span class="status-pill-green">${u.isStudent ? 'Academic' : 'User'}</span>
+            </div>
+          `).join('');
+          suggestionsBox.style.display = 'block';
+          suggestionsBox.querySelectorAll('.collab-suggestion-item').forEach(row => {
+            row.addEventListener('click', () => {
+              inviteInput.value = row.dataset.email || '';
+              suggestionsBox.style.display = 'none';
+            });
+          });
+        }, 180);
+      });
+      document.addEventListener('click', (e) => {
+        if (!suggestionsBox.contains(e.target) && e.target !== inviteInput) {
+          suggestionsBox.style.display = 'none';
+        }
+      });
+    }
+
     document.getElementById('sendInviteBtn')?.addEventListener('click', async () => {
       const emailInput = document.getElementById('inviteEmailInput');
       const roleSelect = document.getElementById('inviteRoleSelect');
       const email = emailInput ? emailInput.value.trim() : '';
+      if (suggestionsBox) suggestionsBox.style.display = 'none';
       if (!email || !email.includes('@')) {
         this.showToast('Enter a valid collaborator email address', 'error');
         return;
@@ -2926,23 +3030,27 @@ class LatexleafApp {
     const profPane = document.getElementById('accountProfilePane');
     const secPane = document.getElementById('accountSecurityPane');
 
+    this.switchAccountTab = (which) => {
+      if (which === 'security') {
+        tabSec?.classList.add('active');
+        tabProf?.classList.remove('active');
+        if (profPane) profPane.style.display = 'none';
+        if (secPane) secPane.style.display = 'block';
+        this.renderAccountSessions();
+      } else {
+        tabProf?.classList.add('active');
+        tabSec?.classList.remove('active');
+        if (profPane) profPane.style.display = 'block';
+        if (secPane) secPane.style.display = 'none';
+      }
+    };
+
     document.getElementById('closeAccountModalBtn')?.addEventListener('click', () => {
       accountModal?.classList.remove('open');
     });
 
-    tabProf?.addEventListener('click', () => {
-      tabProf.classList.add('active');
-      tabSec?.classList.remove('active');
-      if (profPane) profPane.style.display = 'block';
-      if (secPane) secPane.style.display = 'none';
-    });
-
-    tabSec?.addEventListener('click', () => {
-      tabSec.classList.add('active');
-      tabProf?.classList.remove('active');
-      if (profPane) profPane.style.display = 'none';
-      if (secPane) secPane.style.display = 'block';
-    });
+    tabProf?.addEventListener('click', () => this.switchAccountTab('profile'));
+    tabSec?.addEventListener('click', () => this.switchAccountTab('security'));
 
     const uploadInput = document.getElementById('accountAvatarUpload');
     document.getElementById('accountAvatarUploadBtn')?.addEventListener('click', () => uploadInput?.click());
@@ -2957,11 +3065,13 @@ class LatexleafApp {
       reader.onload = async (ev) => {
         const dataUrl = ev.target?.result;
         if (typeof dataUrl === 'string') {
-          const preview = document.getElementById('accountAvatarPreview');
-          if (preview) preview.src = dataUrl;
           const res = await this.auth.updateProfile({ avatar: dataUrl });
-          if (res.success) this.showToast('Profile photo updated', 'success');
-          else this.showToast(res.message, 'error');
+          if (res.success) {
+            this.syncAccountAvatarPreview(res.user);
+            this.showToast('Profile photo updated', 'success');
+          } else {
+            this.showToast(res.message, 'error');
+          }
         }
       };
       reader.readAsDataURL(file);
@@ -2969,10 +3079,13 @@ class LatexleafApp {
     });
 
     document.getElementById('accountAvatarResetBtn')?.addEventListener('click', async () => {
-      const res = await this.auth.updateProfile({ avatar: 'assets/avatar.jpg' });
-      const preview = document.getElementById('accountAvatarPreview');
-      if (preview) preview.src = 'assets/avatar.jpg';
-      if (res.success) this.showToast('Avatar reset to initials');
+      const res = await this.auth.updateProfile({ avatar: '' });
+      if (res.success) {
+        this.syncAccountAvatarPreview(res.user);
+        this.showToast('Avatar switched to initials');
+      } else {
+        this.showToast(res.message, 'error');
+      }
     });
 
     document.getElementById('accountProfileForm')?.addEventListener('submit', async (e) => {
@@ -2981,13 +3094,31 @@ class LatexleafApp {
       const email = document.getElementById('accountEmailInput')?.value || '';
       const institution = document.getElementById('accountInstitutionInput')?.value || '';
       const department = document.getElementById('accountDepartmentInput')?.value || '';
-      const res = await this.auth.updateProfile({ name, email, institution, department });
+      const roleTitle = document.getElementById('accountRoleInput')?.value || '';
+      const orcid = document.getElementById('accountOrcidInput')?.value || '';
+      const res = await this.auth.updateProfile({ name, email, institution, department, roleTitle, orcid });
       if (res.success) {
         this.openAccountModal();
         this.showToast('Profile changes saved', 'success');
       } else {
         this.showToast(res.message, 'error');
       }
+    });
+
+    document.getElementById('insertAuthorTexBtn')?.addEventListener('click', () => {
+      if (this.fileManager.isReadOnly()) {
+        this.showToast('Read-only project: cannot insert into editor', 'error');
+        return;
+      }
+      const u = this.auth.currentUser;
+      if (!u) return;
+      const affParts = [u.department, u.institution].filter(Boolean).join(', ');
+      const thanksParts = [`Email: ${u.email}`];
+      if (u.orcid) thanksParts.push(`ORCID: ${u.orcid}`);
+      const snippet = `\\author{${u.name}${affParts ? ` \\\\ ${affParts}` : ''}\\thanks{${thanksParts.join(' · ')}}}\n`;
+      this.editor?.insertSnippet(snippet);
+      accountModal?.classList.remove('open');
+      this.showToast('Inserted LaTeX \\author{} from your profile', 'success');
     });
 
     document.getElementById('accountPasswordForm')?.addEventListener('submit', async (e) => {
@@ -3008,18 +3139,59 @@ class LatexleafApp {
       }
     });
 
+    document.getElementById('accountRevokeOthersBtn')?.addEventListener('click', async () => {
+      const res = await this.auth.revokeOtherSessions();
+      if (res.success) {
+        await this.renderAccountSessions();
+        this.showToast(`Signed out ${res.revokedCount || 0} other session(s)`, 'success');
+      } else {
+        this.showToast(res.message || 'Failed to revoke sessions', 'error');
+      }
+    });
+
     document.getElementById('accountGenRecoveryBtn')?.addEventListener('click', async () => {
       const res = await this.auth.generateRecoveryKey();
       const box = document.getElementById('accountRecoveryKeyBox');
+      const copyBtn = document.getElementById('accountCopyRecoveryBtn');
       const status = document.getElementById('accountRecoveryStatus');
       if (res.success && box) {
         box.textContent = res.recoveryKey;
         box.style.display = 'block';
+        if (copyBtn) copyBtn.style.display = 'inline-flex';
         if (status) status.textContent = 'Save this recovery key securely. It replaces any previous key.';
         this.showToast('Generated new account recovery key', 'success');
       } else {
         this.showToast(res.message, 'error');
       }
+    });
+
+    document.getElementById('accountCopyRecoveryBtn')?.addEventListener('click', () => {
+      const code = document.getElementById('accountRecoveryKeyBox')?.textContent || '';
+      if (code) {
+        navigator.clipboard.writeText(code).then(() => this.showToast('Recovery key copied', 'success'));
+      }
+    });
+
+    document.getElementById('accountDeleteForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pass = document.getElementById('accountDeletePassword')?.value || '';
+      if (!pass) return;
+      this.showConfirmModal({
+        title: 'Delete Account Permanently',
+        message: 'Are you sure you want to delete your account and sign out? This cannot be undone.',
+        okText: 'Delete Account',
+        isDanger: true,
+        onConfirm: async () => {
+          const res = await this.auth.deleteAccount(pass);
+          if (res.success) {
+            document.getElementById('accountDeleteForm')?.reset();
+            accountModal?.classList.remove('open');
+            this.showToast('Account deleted', 'info');
+          } else {
+            this.showToast(res.message || 'Account deletion failed', 'error');
+          }
+        }
+      });
     });
 
     document.getElementById('accountSignOutBtn')?.addEventListener('click', async () => {
@@ -3029,14 +3201,65 @@ class LatexleafApp {
     });
   }
 
+  syncAccountAvatarPreview(user) {
+    const preview = document.getElementById('accountAvatarPreview');
+    const initialsEl = document.getElementById('accountAvatarInitials');
+    const hasCustom = Boolean(user?.avatar && user.avatar !== 'assets/avatar.jpg');
+    if (preview && initialsEl) {
+      if (hasCustom) {
+        preview.src = user.avatar;
+        preview.style.display = 'block';
+        initialsEl.style.display = 'none';
+      } else {
+        preview.style.display = 'none';
+        initialsEl.style.display = 'flex';
+        const initials = (user?.name || 'U').split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase();
+        initialsEl.textContent = initials || 'U';
+      }
+    }
+  }
+
+  async renderAccountSessions() {
+    const listEl = document.getElementById('accountSessionsList');
+    if (!listEl) return;
+    listEl.innerHTML = '<div class="modal-subtitle-muted">Loading active sessions...</div>';
+    const res = await this.auth.listSessions();
+    const sessions = res.sessions || [];
+    listEl.innerHTML = '';
+    if (!sessions.length) {
+      listEl.innerHTML = '<div class="modal-subtitle-muted">No active sessions found.</div>';
+      return;
+    }
+    sessions.forEach(s => {
+      const row = document.createElement('div');
+      row.className = 'session-row';
+      const created = new Date(s.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      row.innerHTML = `
+        <div>
+          <div style="font-weight:600; color:var(--text-main);">${this.escapeHtml(s.userAgent || 'Browser Session')} ${s.isCurrent ? '<span class="status-pill-green">Current</span>' : ''}</div>
+          <div class="modal-subtitle-muted">Signed in ${this.escapeHtml(created)}</div>
+        </div>
+        ${!s.isCurrent ? '<button type="button" class="btn-cancel revoke-ses-btn" style="height:24px; font-size:11px; padding:0 8px; color:var(--danger);">Revoke</button>' : ''}
+      `;
+      row.querySelector('.revoke-ses-btn')?.addEventListener('click', async () => {
+        const r = await this.auth.revokeSession(s.id);
+        if (r.success) {
+          this.showToast('Session revoked');
+          this.renderAccountSessions();
+        }
+      });
+      listEl.appendChild(row);
+    });
+  }
+
   async openAccountModal() {
     const user = this.auth.currentUser;
     if (!user) return;
     const modal = document.getElementById('accountModal');
     if (!modal) return;
 
-    const preview = document.getElementById('accountAvatarPreview');
-    if (preview) preview.src = user.avatar || 'assets/avatar.jpg';
+    this.switchAccountTab?.('profile');
+    this.syncAccountAvatarPreview(user);
 
     const headerName = document.getElementById('accountHeaderName');
     if (headerName) headerName.textContent = user.name || 'Academic User';
@@ -3051,14 +3274,13 @@ class LatexleafApp {
         : 'Use a .edu, .ac.*, or .edu.bd email to unlock verified Academic Student Pro status.';
     }
 
-    const nameInput = document.getElementById('accountNameInput');
-    const emailInput = document.getElementById('accountEmailInput');
-    const instInput = document.getElementById('accountInstitutionInput');
-    const deptInput = document.getElementById('accountDepartmentInput');
-    if (nameInput) nameInput.value = user.name || '';
-    if (emailInput) emailInput.value = user.email || '';
-    if (instInput) instInput.value = user.institution || '';
-    if (deptInput) deptInput.value = user.department || '';
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    setVal('accountNameInput', user.name);
+    setVal('accountEmailInput', user.email);
+    setVal('accountInstitutionInput', user.institution);
+    setVal('accountDepartmentInput', user.department);
+    setVal('accountRoleInput', user.roleTitle);
+    setVal('accountOrcidInput', user.orcid);
 
     const metaSummary = document.getElementById('accountMetaSummary');
     if (metaSummary) {
@@ -3073,7 +3295,9 @@ class LatexleafApp {
 
     const recStatus = document.getElementById('accountRecoveryStatus');
     const recBox = document.getElementById('accountRecoveryKeyBox');
+    const copyBtn = document.getElementById('accountCopyRecoveryBtn');
     if (recBox) recBox.style.display = 'none';
+    if (copyBtn) copyBtn.style.display = 'none';
     if (recStatus) {
       recStatus.textContent = user.hasRecoveryKey
         ? 'Recovery key is configured on your account. Click Generate New Key to rotate it.'

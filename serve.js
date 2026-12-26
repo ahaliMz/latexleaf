@@ -12,6 +12,12 @@ import {
   changeUserPassword,
   generateRecoveryKey,
   recoverPasswordWithKey,
+  listUserSessions,
+  revokeUserSession,
+  revokeOtherUserSessions,
+  deleteUserAccount,
+  lookupRegisteredUsers,
+  claimGuestProject,
   listProjects,
   getProject,
   saveProject,
@@ -140,13 +146,13 @@ const server = http.createServer(async (req, res) => {
       // Auth
       if (req.method === 'POST' && pathname === '/api/auth/register') {
         const body = await readJsonBody(req);
-        const result = registerUser(body);
+        const result = registerUser(body, { userAgent: req.headers['user-agent'] });
         return sendJson(res, result.success ? 200 : 400, result);
       }
 
       if (req.method === 'POST' && pathname === '/api/auth/login') {
         const body = await readJsonBody(req);
-        const result = loginUser(body);
+        const result = loginUser(body, { userAgent: req.headers['user-agent'] });
         return sendJson(res, result.success ? 200 : 401, result);
       }
 
@@ -179,7 +185,41 @@ const server = http.createServer(async (req, res) => {
 
       if (req.method === 'POST' && pathname === '/api/auth/recover') {
         const body = await readJsonBody(req);
-        const result = recoverPasswordWithKey(body);
+        const result = recoverPasswordWithKey(body, { userAgent: req.headers['user-agent'] });
+        return sendJson(res, result.success ? 200 : 400, result);
+      }
+
+      if (req.method === 'GET' && pathname === '/api/auth/sessions') {
+        const result = listUserSessions(getAuthToken(req));
+        return sendJson(res, result.success ? 200 : 401, result);
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/sessions/revoke-others') {
+        const result = revokeOtherUserSessions(getAuthToken(req));
+        return sendJson(res, result.success ? 200 : 401, result);
+      }
+
+      if (req.method === 'DELETE' && pathname.startsWith('/api/auth/sessions/')) {
+        const sid = decodeURIComponent(pathname.slice('/api/auth/sessions/'.length));
+        const result = revokeUserSession(getAuthToken(req), sid);
+        return sendJson(res, result.success ? 200 : 400, result);
+      }
+
+      if (req.method === 'DELETE' && pathname === '/api/auth/account') {
+        const body = await readJsonBody(req);
+        const result = deleteUserAccount(getAuthToken(req), body.password || '');
+        return sendJson(res, result.success ? 200 : 400, result);
+      }
+
+      if (req.method === 'GET' && pathname === '/api/users/lookup') {
+        const q = parsedUrl.searchParams.get('q') || '';
+        const matches = lookupRegisteredUsers(getAuthToken(req), q);
+        return sendJson(res, 200, { users: matches });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/claim-project') {
+        const body = await readJsonBody(req);
+        const result = claimGuestProject(getAuthToken(req), body.projectId);
         return sendJson(res, result.success ? 200 : 400, result);
       }
 

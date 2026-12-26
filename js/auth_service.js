@@ -184,7 +184,7 @@ export class AuthService {
     }
   }
 
-  async updateProfile({ name, email, institution, department, avatar }) {
+  async updateProfile({ name, email, institution, department, roleTitle, orcid, bio, avatar }) {
     if (!this.token) {
       return { success: false, message: 'Please sign in first to save profile changes.' };
     }
@@ -195,7 +195,7 @@ export class AuthService {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.token}`
         },
-        body: JSON.stringify({ name, email, institution, department, avatar })
+        body: JSON.stringify({ name, email, institution, department, roleTitle, orcid, bio, avatar })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -227,6 +227,100 @@ export class AuthService {
       return { success: Boolean(res.ok && data.success), message: data.message || 'Password update failed.' };
     } catch {
       return { success: false, message: 'Unable to reach server for password update.' };
+    }
+  }
+
+  async listSessions() {
+    if (!this.token) return { success: false, sessions: [] };
+    try {
+      const res = await fetch('/api/auth/sessions', {
+        headers: { Authorization: `Bearer ${this.token}` }
+      });
+      const data = await res.json();
+      return res.ok ? data : { success: false, sessions: [] };
+    } catch {
+      return { success: false, sessions: [] };
+    }
+  }
+
+  async revokeSession(sessionId) {
+    if (!this.token) return { success: false, message: 'Not signed in.' };
+    try {
+      const res = await fetch(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${this.token}` }
+      });
+      return await res.json();
+    } catch {
+      return { success: false, message: 'Unable to reach server.' };
+    }
+  }
+
+  async revokeOtherSessions() {
+    if (!this.token) return { success: false, message: 'Not signed in.' };
+    try {
+      const res = await fetch('/api/auth/sessions/revoke-others', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.token}` }
+      });
+      return await res.json();
+    } catch {
+      return { success: false, message: 'Unable to reach server.' };
+    }
+  }
+
+  async deleteAccount(password) {
+    if (!this.token) return { success: false, message: 'Please sign in first.' };
+    try {
+      const res = await fetch('/api/auth/account', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.token}`
+        },
+        body: JSON.stringify({ password })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        this.token = null;
+        this.currentUser = null;
+        this.persistCache();
+        this.notify();
+      }
+      return data;
+    } catch {
+      return { success: false, message: 'Unable to reach server.' };
+    }
+  }
+
+  async lookupUsers(query) {
+    if (!this.token || !query || query.trim().length < 2) return [];
+    try {
+      const res = await fetch(`/api/users/lookup?q=${encodeURIComponent(query.trim())}`, {
+        headers: { Authorization: `Bearer ${this.token}` }
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return data.users || [];
+    } catch {
+      return [];
+    }
+  }
+
+  async claimGuestProject(projectId) {
+    if (!this.token || !projectId) return { success: false };
+    try {
+      const res = await fetch('/api/auth/claim-project', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.token}`
+        },
+        body: JSON.stringify({ projectId })
+      });
+      return await res.json();
+    } catch {
+      return { success: false };
     }
   }
 }

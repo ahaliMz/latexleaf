@@ -67,7 +67,7 @@ function sanitizeUser(user) {
 }
 
 // --- AUTHENTICATION ---
-export function registerUser({ name, email, password }) {
+export function registerUser({ name, email, password, roleTitle = '', institution = '', department = '' }, meta = {}) {
   const cleanName = String(name || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPass = String(password || '');
@@ -92,10 +92,13 @@ export function registerUser({ name, email, password }) {
     id: 'usr_' + crypto.randomBytes(8).toString('hex'),
     name: cleanName,
     email: cleanEmail,
-    avatar: 'assets/avatar.jpg',
+    avatar: '',
     isStudent,
-    institution: isStudent ? `${inst} Academic` : 'Independent Researcher',
-    department: '',
+    institution: String(institution || '').trim() || (isStudent ? `${inst} Academic` : 'Independent Researcher'),
+    department: String(department || '').trim(),
+    roleTitle: String(roleTitle || '').trim() || (isStudent ? 'Academic Researcher' : 'Author'),
+    orcid: '',
+    bio: '',
     tier: isStudent ? 'Academic Unlimited (.edu)' : 'Standard Account',
     passwordHash: hashPassword(cleanPass),
     createdAt: Date.now()
@@ -104,11 +107,11 @@ export function registerUser({ name, email, password }) {
   users.push(user);
   writeJsonAtomic(USERS_FILE, users);
 
-  const token = createSession(user.id);
+  const token = createSession(user.id, meta);
   return { success: true, token, user: sanitizeUser(user) };
 }
 
-export function loginUser({ email, password }) {
+export function loginUser({ email, password }, meta = {}) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPass = String(password || '');
 
@@ -122,21 +125,41 @@ export function loginUser({ email, password }) {
     return { success: false, message: 'Invalid email or password.' };
   }
 
-  const token = createSession(user.id);
+  const token = createSession(user.id, meta);
   return { success: true, token, user: sanitizeUser(user) };
 }
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-function createSession(userId) {
+function summarizeUa(ua = '') {
+  const s = String(ua || '').trim();
+  if (!s) return 'Web Studio Session';
+  let browser = 'Browser';
+  if (/Edg\//i.test(s)) browser = 'Microsoft Edge';
+  else if (/Chrome\//i.test(s)) browser = 'Chrome';
+  else if (/Firefox\//i.test(s)) browser = 'Firefox';
+  else if (/Safari\//i.test(s)) browser = 'Safari';
+  let os = '';
+  if (/Windows/i.test(s)) os = 'Windows';
+  else if (/Mac OS/i.test(s)) os = 'macOS';
+  else if (/Linux/i.test(s)) os = 'Linux';
+  return os ? `${browser} on ${os}` : browser;
+}
+
+function createSession(userId, meta = {}) {
   const sessions = readJson(SESSIONS_FILE, {});
   const now = Date.now();
-  // Prune expired sessions
   for (const [k, s] of Object.entries(sessions)) {
     if (!s || (now - (s.createdAt || 0)) > SESSION_TTL_MS) delete sessions[k];
   }
   const token = crypto.randomBytes(24).toString('hex');
-  sessions[token] = { userId, createdAt: now };
+  sessions[token] = {
+    id: 'ses_' + crypto.randomBytes(6).toString('hex'),
+    userId,
+    createdAt: now,
+    lastActiveAt: now,
+    userAgent: summarizeUa(meta.userAgent)
+  };
   writeJsonAtomic(SESSIONS_FILE, sessions);
   return token;
 }
@@ -164,7 +187,57 @@ export function logoutToken(token) {
   }
 }
 
-export function updateUserProfile(token, { name, email, institution, department, avatar }) {
+export function listUserSessions(token) {
+  const user = getUserByToken(token);
+  if (!user) return { success: false, message: 'Authentication required.' };
+  const sessions = readJson(SESSIONS_FILE, {});
+  const list = [];
+  for (const [tok, s] of Object.entries(sessions)) {
+    if (s && s.userId === user.id) {
+      list.push({
+        id: s.id || tok.slice(0, 10),
+        createdAt: s.createdAt,
+        lastActiveAt: s.lastActiveAt || s.createdAt,
+        userAgent: s.userAgent || 'Web Studio Session',
+        isCurrent: tok === token
+      });
+    }
+  }
+  list.sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || (b.lastActiveAt - a.lastActiveAt));
+  return { success: true, sessions: list };
+}
+
+export function revokeUserSession(token, sessionId) {
+  const user = getUserByToken(token);
+  if (!user) return { success: false, message: 'Authentication required.' };
+  const sessions = readJson(SESSIONS_FILE, {});
+  let removed = false;
+  for (const [tok, s] of Object.entries(sessions)) {
+    if (s && s.userId === user.id && (s.id === sessionId || tok.startsWith(sessionId))) {
+      delete sessions[tok];
+      removed = true;
+    }
+  }
+  if (removed) writeJsonAtomic(SESSIONS_FILE, sessions);
+  return { success: removed, message: removed ? 'Session revoked.' : 'Session not found.' };
+}
+
+export function revokeOtherUserSessions(token) {
+  const user = getUserByToken(token);
+  if (!user) return { success: false, message: 'Authentication required.' };
+  const sessions = readJson(SESSIONS_FILE, {});
+  let count = 0;
+  for (const [tok, s] of Object.entries(sessions)) {
+    if (s && s.userId === user.id && tok !== token) {
+      delete sessions[tok];
+      count++;
+    }
+  }
+  if (count > 0) writeJsonAtomic(SESSIONS_FILE, sessions);
+  return { success: true, revokedCount: count };
+}
+
+export function updateUserProfile(token, { name, email, institution, department, roleTitle, orcid, bio, avatar }) {
   if (!token) return { success: false, message: 'Authentication required.' };
   const sessions = readJson(SESSIONS_FILE, {});
   const session = sessions[token];
@@ -191,16 +264,78 @@ export function updateUserProfile(token, { name, email, institution, department,
   if (typeof institution === 'string') {
     user.institution = institution.trim() || (user.isStudent ? 'Academic Institution' : 'Independent Researcher');
   }
-  if (typeof department === 'string') {
-    user.department = department.trim();
-  }
-  if (typeof avatar === 'string' && avatar.trim()) {
-    user.avatar = avatar.trim();
+  if (typeof department === 'string') user.department = department.trim();
+  if (typeof roleTitle === 'string') user.roleTitle = roleTitle.trim();
+  if (typeof orcid === 'string') user.orcid = orcid.trim();
+  if (typeof bio === 'string') user.bio = bio.trim().slice(0, 300);
+  if (typeof avatar === 'string') {
+    user.avatar = avatar.trim(); // empty string cleanly switches back to initials
   }
   user.updatedAt = Date.now();
 
   writeJsonAtomic(USERS_FILE, users);
   return { success: true, user: sanitizeUser(user) };
+}
+
+export function deleteUserAccount(token, password) {
+  if (!token) return { success: false, message: 'Authentication required.' };
+  const sessions = readJson(SESSIONS_FILE, {});
+  const session = sessions[token];
+  if (!session) return { success: false, message: 'Session expired.' };
+
+  const users = readJson(USERS_FILE, []);
+  const userIdx = users.findIndex(u => u.id === session.userId);
+  if (userIdx === -1) return { success: false, message: 'User not found.' };
+  if (!verifyPassword(password, users[userIdx].passwordHash)) {
+    return { success: false, message: 'Incorrect password. Account was not deleted.' };
+  }
+
+  const userId = users[userIdx].id;
+  users.splice(userIdx, 1);
+  writeJsonAtomic(USERS_FILE, users);
+
+  for (const [tok, s] of Object.entries(sessions)) {
+    if (s && s.userId === userId) delete sessions[tok];
+  }
+  writeJsonAtomic(SESSIONS_FILE, sessions);
+  return { success: true, message: 'Account permanently deleted.' };
+}
+
+export function lookupRegisteredUsers(token, query = '') {
+  const caller = getUserByToken(token);
+  if (!caller) return [];
+  const q = String(query || '').trim().toLowerCase();
+  if (q.length < 2) return [];
+  const users = readJson(USERS_FILE, []);
+  return users
+    .filter(u => u.id !== caller.id && (
+      u.email.toLowerCase().includes(q) ||
+      u.name.toLowerCase().includes(q) ||
+      (u.institution || '').toLowerCase().includes(q)
+    ))
+    .slice(0, 6)
+    .map(u => ({
+      name: u.name,
+      email: u.email,
+      institution: u.institution || '',
+      roleTitle: u.roleTitle || '',
+      isStudent: Boolean(u.isStudent)
+    }));
+}
+
+export function claimGuestProject(token, projectId) {
+  const user = getUserByToken(token);
+  if (!user || !projectId) return { success: false, message: 'Authentication and projectId required.' };
+  const proj = getProject(projectId);
+  if (!proj) return { success: false, message: 'Project not found.' };
+  if (proj.ownerId && proj.ownerId !== user.id) {
+    return { success: false, message: 'Project already belongs to another account.' };
+  }
+  proj.ownerId = user.id;
+  proj.ownerName = user.name;
+  proj.ownerEmail = user.email;
+  const saved = saveProject(proj);
+  return { success: true, project: saved };
 }
 
 export function changeUserPassword(token, { currentPassword, newPassword }) {
@@ -243,7 +378,7 @@ export function generateRecoveryKey(token) {
   return { success: true, recoveryKey: rawCode, user: sanitizeUser(user) };
 }
 
-export function recoverPasswordWithKey({ email, recoveryKey, newPassword }) {
+export function recoverPasswordWithKey({ email, recoveryKey, newPassword }, meta = {}) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanKey = String(recoveryKey || '').trim().toUpperCase();
   if (!cleanEmail || !cleanKey) {
@@ -262,7 +397,7 @@ export function recoverPasswordWithKey({ email, recoveryKey, newPassword }) {
   user.passwordHash = hashPassword(newPassword);
   user.updatedAt = Date.now();
   writeJsonAtomic(USERS_FILE, users);
-  const token = createSession(user.id);
+  const token = createSession(user.id, meta);
   return { success: true, token, user: sanitizeUser(user), message: 'Password reset and signed in.' };
 }
 
