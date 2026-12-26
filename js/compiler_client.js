@@ -372,9 +372,9 @@ export class CompilerClient {
   }
 
   extractMetadata(docText, files) {
-    let title = "Document Title";
+    let title = "";
     const rawTitle = this.extractCommandArg(docText, 'title');
-    if (rawTitle) {
+    if (rawTitle !== null) {
       title = this.cleanLatex(rawTitle).replace(/\s+/g, ' ').trim();
     } else {
       const titleMatch = docText.match(/\{\\bfseries\\LARGE\s+([^}]+)\\par\}/s) ||
@@ -390,13 +390,13 @@ export class CompilerClient {
     } else if (/\{revtex4-2\}/i.test(docText)) {
       venueHeader = 'PHYSICAL REVIEW LETTERS MANUSCRIPT';
     } else if (/\{IEEEtran\}/i.test(docText)) {
-      venueHeader = title.toUpperCase();
+      venueHeader = (title || 'MANUSCRIPT').toUpperCase();
     }
 
     // Authors
-    let authors = "Author Name";
+    let authors = "";
     const rawAuthor = this.extractCommandArg(docText, 'author');
-    if (rawAuthor) {
+    if (rawAuthor !== null) {
       authors = this.cleanLatex(rawAuthor).replace(/\\and/g, ' & ').replace(/\s+/g, ' ').trim();
     } else {
       const authorMatch = docText.match(/\\textbf\{Submitted By:\}\\\\\s*([^\\}]+)/s);
@@ -1712,6 +1712,7 @@ export class CompilerClient {
     const isBookOrReport = /\\documentclass(\[[^\]]*\])?\{(report|book)\}/i.test(resolvedDoc.fullText);
     const p1 = addReportPage();
 
+    let bodyStartY = pageHeight - 85;
     if (isBookOrReport) {
       const affMatch = resolvedDoc.fullText.match(/\\affiliation\{([^}]+)\}/i) ||
                        resolvedDoc.fullText.match(/Department of[^\\\n]+/i);
@@ -1720,16 +1721,18 @@ export class CompilerClient {
         p1.drawText(univName, { x: margin, y: 740, size: 12, font: timesBold, color: rgb(0.15, 0.15, 0.15) });
       }
 
-      const titleLines = this.wrapText(metadata.title || 'Untitled Document', timesBold, 17, contentWidth);
-      let tY = 620;
-      for (const tl of titleLines) {
-        p1.drawText(tl, { x: margin, y: tY, size: 17, font: timesBold, color: rgb(0, 0, 0) });
-        tY -= 24;
+      if (metadata.title) {
+        const titleLines = this.wrapText(metadata.title, timesBold, 17, contentWidth);
+        let tY = 620;
+        for (const tl of titleLines) {
+          p1.drawText(tl, { x: margin, y: tY, size: 17, font: timesBold, color: rgb(0, 0, 0) });
+          tY -= 24;
+        }
       }
 
       if (metadata.authors) {
         const authLines = this.wrapText(metadata.authors, timesRoman, 11.5, contentWidth);
-        let aY = Math.min(480, tY - 40);
+        let aY = 480;
         for (const al of authLines) {
           p1.drawText(al, { x: margin, y: aY, size: 11.5, font: timesRoman });
           aY -= 16;
@@ -1747,10 +1750,12 @@ export class CompilerClient {
       }
     } else {
       let y = pageHeight - 72;
-      const titleLines = this.wrapText(metadata.title || 'Untitled Document', timesBold, 16, contentWidth);
-      for (const tl of titleLines) {
-        p1.drawText(tl, { x: margin, y, size: 16, font: timesBold, color: rgb(0, 0, 0) });
-        y -= 21;
+      if (metadata.title) {
+        const titleLines = this.wrapText(metadata.title, timesBold, 16, contentWidth);
+        for (const tl of titleLines) {
+          p1.drawText(tl, { x: margin, y, size: 16, font: timesBold, color: rgb(0, 0, 0) });
+          y -= 21;
+        }
       }
       if (metadata.authors) {
         y -= 4;
@@ -1770,12 +1775,13 @@ export class CompilerClient {
           y -= 13.5;
         }
       }
+      bodyStartY = y - (metadata.title || metadata.authors || metadata.abstract ? 14 : 0);
     }
 
     const blocks = this.parseDocumentBlocks(resolvedDoc, resolvedDoc.files, false);
 
     let curPage = isBookOrReport ? addReportPage(metadata.title) : p1;
-    let curY = isBookOrReport ? pageHeight - 85 : Math.min(pageHeight - 280, pageHeight - 180);
+    let curY = isBookOrReport ? pageHeight - 85 : bodyStartY;
     let eqCounter = 1;
     let tableCounter = 1;
     let figCounter = 1;

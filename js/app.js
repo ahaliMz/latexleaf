@@ -50,7 +50,13 @@ class LatexleafApp {
     const urlParams = new URLSearchParams(window.location.search);
     const requestedProject = urlParams.get('project');
     const shareToken = urlParams.get('token') || '';
-    await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken, this.auth.currentUser);
+    const startFresh = urlParams.get('fresh') === '1';
+    if (startFresh) {
+      urlParams.delete('fresh');
+      const nextQs = urlParams.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${nextQs ? '?' + nextQs : ''}`);
+    }
+    await this.fileManager.initServerWorkspace(requestedProject, this.auth.token, shareToken, this.auth.currentUser, startFresh);
     if (this.fileManager.lastWorkspaceError) {
       setTimeout(() => this.showToast(this.fileManager.lastWorkspaceError, 'error'), 300);
     }
@@ -926,7 +932,7 @@ class LatexleafApp {
         isDanger: true,
         onConfirm: () => {
           this.dom.settingsModal?.classList.remove('open');
-          this.loadTemplate(this.fileManager.project.templateId || 'quantum_prl');
+          this.loadTemplate(this.fileManager.project.templateId || 'blank');
           this.showToast('Project reset to template defaults');
         }
       });

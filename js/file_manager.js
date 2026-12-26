@@ -4,8 +4,14 @@ import { TEMPLATES, personalizeTemplateFiles } from './templates.js';
 
 export class FileManager {
   constructor() {
-    this.storageKey = 'latexleaf_active_project';
-    this.activeIdKey = 'latexleaf_active_project_id';
+    this.storageKey = 'latexleaf_workspace_v2';
+    this.activeIdKey = 'latexleaf_active_project_v2';
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('latexleaf_active_project');
+        localStorage.removeItem('latexleaf_active_project_id');
+      }
+    } catch {}
     this.clientId = 'cli_' + Math.random().toString(36).slice(2, 10);
     this.project = null;
     this.activeFile = 'main.tex';
@@ -91,7 +97,7 @@ export class FileManager {
     if (notify) this.notifyAll();
   }
 
-  async initServerWorkspace(requestedProjectId = null, authToken = null, shareToken = '', currentUser = null) {
+  async initServerWorkspace(requestedProjectId = null, authToken = null, shareToken = '', currentUser = null, startFresh = false) {
     this.setCredentials(authToken, shareToken);
     this.lastWorkspaceError = null;
     if (typeof fetch === 'undefined') return this.project;
@@ -99,8 +105,22 @@ export class FileManager {
     const isGuestSession = !this.authToken && !this.shareToken && !requestedProjectId;
     if (isGuestSession) {
       this.accessRole = 'owner';
-      this.initLocalFallback();
-      if (this.project) this.project.isLocalDraft = true;
+      if (startFresh) {
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(this.storageKey);
+            localStorage.removeItem(this.activeIdKey);
+          }
+        } catch {}
+        this.project = null;
+        this.loadTemplate('blank', false);
+      } else {
+        this.initLocalFallback();
+      }
+      if (this.project) {
+        this.project.isLocalDraft = true;
+        this.save(false);
+      }
       this.emit('onSaveStatus', 'Local Draft');
       return this.project;
     }
@@ -155,11 +175,11 @@ export class FileManager {
         // First-time workspace bootstrap for signed-in user: clean starter document
         const tmpl = TEMPLATES.blank;
         return await this.createProjectOnServer({
-          name: 'Untitled Document',
+          name: 'Untitled.tex',
           templateId: tmpl.id,
           engine: 'pdflatex',
           mainFile: 'main.tex',
-          activeFile: tmpl.activeFile || 'main.tex',
+          activeFile: 'main.tex',
           files: personalizeTemplateFiles(tmpl.files, currentUser)
         }, authToken);
       }

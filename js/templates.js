@@ -838,9 +838,9 @@ The proposed equalizer offers deterministic execution under sub-second satellite
 
   blank: {
     id: "blank",
-    name: "Minimal Clean Article",
-    description: "Simple clean single-file article starter for quick writing and experiments.",
-    badge: "Starter",
+    name: "Untitled.tex",
+    description: "Clean single-file LaTeX starter document.",
+    badge: "Blank",
     mainFile: "main.tex",
     files: {
       "main.tex": `\\documentclass[11pt,a4paper]{article}
@@ -849,26 +849,15 @@ The proposed equalizer offers deterministic execution under sub-second satellite
 \\usepackage{graphicx}
 \\usepackage{hyperref}
 
-\\title{Untitled Document}
-\\author{Author Name}
+\\title{}
+\\author{}
 \\date{\\today}
 
 \\begin{document}
 
 \\maketitle
 
-\\begin{abstract}
-Write your concise summary or abstract here.
-\\end{abstract}
-
 \\section{Introduction}
-Start writing your LaTeX document here. You can define equations inline ($E = mc^2$) or as blocks:
-\\begin{equation}
-    E = mc^2
-\\end{equation}
-
-\\section{Conclusion}
-Summarize your results and next steps.
 
 \\end{document}
 `
@@ -882,6 +871,7 @@ export function personalizeTemplateFiles(files, user = null) {
   for (const [k, content] of Object.entries(cloned)) {
     if (!k.endsWith('.tex') || typeof content !== 'string') continue;
     cloned[k] = content
+      .replace(/\\author\{\}/g, `\\author{${user.name}}`)
       .replace(/Author Name/g, user.name)
       .replace(/Lead~Author/g, user.name.replace(/\s+/g, '~'))
       .replace(/Lead Author/g, user.name)

@@ -576,7 +576,7 @@
     <div class="landing-nav-actions" id="landingNavActions">
       <button class="btn-landing-ghost" id="navLoginBtn">Log In</button>
       <button class="btn-landing-primary" id="navSignupBtn">Sign Up Free</button>
-      <a href="index.html?guest=1" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio</a>
+      <a href="index.html?guest=1&amp;fresh=1" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio</a>
     </div>
   </nav>
 
@@ -596,7 +596,7 @@
     </p>
 
     <div class="hero-cta-wrap">
-      <a href="index.html?guest=1" class="btn-landing-primary btn-hero-main">
+      <a href="index.html?guest=1&amp;fresh=1" class="btn-landing-primary btn-hero-main">
         <i class="iconsax" icon-name="play" aria-hidden="true"></i>
         <span>Open Studio Instantly</span>
       </a>
@@ -769,7 +769,7 @@
 
         <div class="auth-footer-help">
           <p style="margin:8px 0 0;">
-            Just trying it out? <a href="index.html?guest=1" style="font-weight:700; color:#10b981;">Open Studio as Guest &rarr;</a>
+            Just trying it out? <a href="index.html?guest=1&amp;fresh=1" style="font-weight:700; color:#10b981;">Open Studio as Guest &rarr;</a>
           </p>
           <p style="margin:6px 0 0;">
             <button type="button" id="closeAuthModalBtn" style="background:none; border:none; font-size:11px; color:#94a3b8; cursor:pointer; text-decoration:underline;">Close window</button>
@@ -896,7 +896,7 @@
         actionsEl.innerHTML = `
           <button class="btn-landing-ghost" id="navLoginBtn">Log In</button>
           <button class="btn-landing-primary" id="navSignupBtn">Sign Up Free</button>
-          <a href="index.html?guest=1" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio</a>
+          <a href="index.html?guest=1&amp;fresh=1" class="btn-landing-primary" style="background:linear-gradient(135deg, #3b82f6, #1d4ed8); border-color:rgba(59,130,246,0.5);">Launch Studio</a>
         `;
         document.getElementById('navLoginBtn')?.addEventListener('click', () => openModal(false));
         document.getElementById('navSignupBtn')?.addEventListener('click', () => openModal(true));

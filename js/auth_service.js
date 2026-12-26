@@ -153,6 +153,8 @@ export class AuthService {
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem('latexleaf_active_project');
         localStorage.removeItem('latexleaf_active_project_id');
+        localStorage.removeItem('latexleaf_workspace_v2');
+        localStorage.removeItem('latexleaf_active_project_v2');
       }
     } catch {}
     this.notify();
