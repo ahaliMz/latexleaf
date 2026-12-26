@@ -1595,15 +1595,6 @@ class LatexleafApp {
   openReviewModal() {
     const modal = document.getElementById('reviewModal');
     if (!modal) return;
-    const recStatus = document.getElementById('accountRecoveryStatus');
-    const recBox = document.getElementById('accountRecoveryKeyBox');
-    if (recBox) recBox.style.display = 'none';
-    if (recStatus) {
-      recStatus.textContent = user.hasRecoveryKey
-        ? 'Recovery key is configured on your account. Click Generate New Key to rotate it.'
-        : 'Generate an offline recovery key to reset your password if forgotten.';
-    }
-
     modal.classList.add('open');
     const fileInput = document.getElementById('reviewFileInput');
     if (fileInput) fileInput.value = this.fileManager.activeFile;
@@ -1735,6 +1726,9 @@ class LatexleafApp {
       }
 
       if (parsed.errorCount > 0) {
+        if (!this.pdfViewer.pdfDoc && this.dom.pdfViewport) {
+          this.dom.pdfViewport.innerHTML = `<div class="pdf-loading-placeholder" style="color:var(--danger);">Compilation failed (${parsed.errorCount} error(s)). Inspect the Logs drawer below to jump to the error.</div>`;
+        }
         if (this.dom.logDrawer) {
           this.dom.logDrawer.classList.remove('collapsed');
           this.dom.logDrawer.style.display = 'flex';
@@ -1749,6 +1743,9 @@ class LatexleafApp {
       }
     } catch (err) {
       console.error('Compilation error:', err);
+      if (!this.pdfViewer.pdfDoc && this.dom.pdfViewport) {
+        this.dom.pdfViewport.innerHTML = `<div class="pdf-loading-placeholder" style="color:var(--danger);">PDF preview error: ${this.escapeHtml(err.message)}</div>`;
+      }
       this.setStatus(`Compilation error: ${err.message}`, false, true);
       if (!silent) this.showToast(`Compilation failed: ${err.message}`, 'error');
     } finally {

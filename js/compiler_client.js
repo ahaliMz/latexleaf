@@ -298,9 +298,8 @@ export class CompilerClient {
     const files = project.files;
     const resolvedDoc = this.resolveDocumentContent(files, project.mainFile || 'main.tex');
     const metadata = this.extractMetadata(resolvedDoc.fullText, files);
-    const isTwoColumn = /\\documentclass\[[^\]]*twocolumn/i.test(resolvedDoc.fullText) ||
-                        /\{IEEEtran\}/i.test(resolvedDoc.fullText) ||
-                        /\{revtex4-2\}/i.test(resolvedDoc.fullText) ||
+    const docClassLine = (resolvedDoc.fullText.match(/\\documentclass[^\n]*/) || [''])[0];
+    const isTwoColumn = /\btwocolumn\b|\{(?:IEEEtran|revtex4-2)\}/i.test(docClassLine) ||
                         (project.templateId || '').startsWith('ieee_');
 
     const synctexBlocks = [];
@@ -1136,7 +1135,7 @@ export class CompilerClient {
   }
 
   // --- RENDER DYNAMIC IEEE 2-COLUMN FORMAT ---
-  async renderDynamicIeeeDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb }) {
+  async renderDynamicIeeeDocument(pdfDoc, metadata, resolvedDoc, { timesRoman, timesBold, timesItalic, rgb }, synctexBlocks = []) {
     const pageWidth = 595.28;
     const pageHeight = 841.89;
     const colWidth = 216;
